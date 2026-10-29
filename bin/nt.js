@@ -70,8 +70,8 @@ require('yargs')
         get((torrent) => {
           const files = torrent.metadata.info.files;
           return files
-            ? files.map((file) => file.path + '\t' + file.length)
-            : torrent.metadata.info.name + '\t' + torrent.metadata.info.length;
+            ? files.map((file) => `${file.path}\t${file.length}`)
+            : `${torrent.metadata.info.name}\t${torrent.metadata.info.length}`;
         }),
       )
       .command(

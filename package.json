@@ -39,7 +39,7 @@
     "sinon": "^8.0.1"
   },
   "engines": {
-    "node": ">=6"
+    "node": ">=20"
   },
   "license": "MIT"
 }

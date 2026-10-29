@@ -41,8 +41,8 @@ exports.builder = {
   },
 };
 exports.handler = async (argv) => {
-  const fs = require('fs');
-  const path = require('path');
+  const fs = require('node:fs');
+  const path = require('node:path');
   const nt = require('nt');
   const logerr = require('./logerr');
   const confirmOverwrite = require('./confirm-overwrite');
@@ -50,7 +50,7 @@ exports.handler = async (argv) => {
 
   let output = argv.output || argv.torrent;
   if (path.extname(output) !== '.torrent') output += '.torrent';
-  const tmpOutput = output + '.tmp';
+  const tmpOutput = `${output}.tmp`;
   if (!argv.yes && !(await confirmOverwrite(output))) return;
 
   nt.read(argv.torrent, (err, torrent) => {

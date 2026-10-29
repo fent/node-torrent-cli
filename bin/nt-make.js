@@ -55,8 +55,8 @@ exports.builder = {
   },
 };
 exports.handler = async (argv) => {
-  const fs = require('fs');
-  const path = require('path');
+  const fs = require('node:fs');
+  const path = require('node:path');
   const ss = require('streamspeed');
   const nt = require('nt');
   const logerr = require('./logerr');
@@ -80,7 +80,7 @@ exports.handler = async (argv) => {
   if (path.extname(output) !== '.torrent') output += '.torrent';
   if (!argv.yes && !(await confirmOverwrite(output))) return;
 
-  const tmpOutput = output + '.tmp';
+  const tmpOutput = `${output}.tmp`;
   const hasher = nt.makeWrite(
     tmpOutput,
     announce,

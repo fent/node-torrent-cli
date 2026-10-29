@@ -6,6 +6,6 @@ const chalk = require('chalk');
  * @param {string} err
  */
 module.exports = (err) => {
-  process.stderr.write(chalk.bold.red('Error: ') + (err.message || err) + '\n');
+  process.stderr.write(`${chalk.bold.red('Error: ') + (err.message || err)}\n`);
   process.exit(1);
 };

@@ -1,7 +1,7 @@
-const path = require('path');
-const fs = require('fs');
-const assert = require('assert');
-const { execFile } = require('child_process');
+const path = require('node:path');
+const fs = require('node:fs');
+const assert = require('node:assert');
+const { execFile } = require('node:child_process');
 
 const BIN = path.join(__dirname, '../bin/nt.js');
 const pkg = require('../package.json');

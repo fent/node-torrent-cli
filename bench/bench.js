@@ -3,8 +3,8 @@
  * Run with `node bench.js <file>`
  */
 
-const spawn = require('child_process').spawn;
-const fs = require('fs');
+const spawn = require('node:child_process').spawn;
+const fs = require('node:fs');
 
 if (process.argv.length < 3) {
   console.log('Must provide file');
