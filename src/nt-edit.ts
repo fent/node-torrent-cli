@@ -1,6 +1,15 @@
-exports.command = 'edit <torrent>';
-exports.describe = "Edit a torrent'ts metainfo, can't change its files";
-exports.builder = {
+import fs from 'node:fs';
+import path from 'node:path';
+import chalk from 'chalk';
+
+import confirmOverwrite = require('./confirm-overwrite');
+import logerr = require('./logerr');
+
+import nt = require('nt');
+
+export const command = 'edit <torrent>';
+export const describe = "Edit a torrent'ts metainfo, can't change its files";
+export const builder = {
   announce: {
     alias: 'a',
     describe: 'Announce URL of the tracker',
@@ -40,14 +49,20 @@ exports.builder = {
     describe: 'Overwrite without asking',
   },
 };
-exports.handler = async (argv) => {
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const nt = require('nt');
-  const logerr = require('./logerr');
-  const confirmOverwrite = require('./confirm-overwrite');
-  const chalk = require('chalk');
 
+export interface EditArgv {
+  torrent: string;
+  announce?: string;
+  announceList?: string[][];
+  comment?: string;
+  name?: string;
+  private?: boolean;
+  moreInfo?: Record<string, unknown>;
+  output?: string;
+  yes?: boolean;
+}
+
+export const handler = async (argv: EditArgv): Promise<void> => {
   let output = argv.output || argv.torrent;
   if (path.extname(output) !== '.torrent') output += '.torrent';
   const tmpOutput = `${output}.tmp`;
@@ -71,7 +86,7 @@ exports.handler = async (argv) => {
       metadata.comment = argv.comment;
     }
 
-    if (argv.name && metadata.info.files.length) {
+    if (argv.name && metadata.info.files?.length) {
       metadata.info.name = argv.name;
     }
 
@@ -84,10 +99,12 @@ exports.handler = async (argv) => {
     }
 
     // Add additional `moreInfo` to `info`.
-    for (const moreKey in argv.moreInfo) {
-      // Only add `moreInfo` if it doesn't overwrite `info`.
-      if (!Object.hasOwn(metadata.info, moreKey)) {
-        metadata.info[moreKey] = argv.moreInfo[moreKey];
+    if (argv.moreInfo) {
+      for (const [moreKey, value] of Object.entries(argv.moreInfo)) {
+        // Only add `moreInfo` if it doesn't overwrite `info`.
+        if (!Object.hasOwn(metadata.info, moreKey)) {
+          metadata.info[moreKey] = value;
+        }
       }
     }
 

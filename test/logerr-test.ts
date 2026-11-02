@@ -1,6 +1,7 @@
-const assert = require('node:assert');
-const sinon = require('sinon');
-const logerr = require('../bin/logerr');
+import assert from 'node:assert';
+import sinon from 'sinon';
+
+import logerr = require('../src/logerr');
 
 describe('logerr', () => {
   it('logs Error object and exits with 1', () => {

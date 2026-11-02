@@ -1,13 +1,11 @@
-const fs = require('node:fs');
-const yesno = require('yesno');
+import fs from 'node:fs';
+import yesno from 'yesno';
 
 /**
  * Checks if output file already exists, and asks user for
  * confirmation to overwrite.
- *
- * @param {string} output
  */
-module.exports = (output) =>
+const confirmOverwrite = (output: string): Promise<boolean> =>
   new Promise((resolve) => {
     fs.access(output, fs.constants.F_OK, (err) => {
       if (err) return resolve(true);
@@ -18,3 +16,5 @@ module.exports = (output) =>
       );
     });
   });
+
+export = confirmOverwrite;

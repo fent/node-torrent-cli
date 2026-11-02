@@ -1,6 +1,13 @@
-exports.command = 'hashcheck <torrent>';
-exports.describe = 'Hash checks torrent file';
-exports.builder = {
+import ss from 'streamspeed';
+
+import logerr = require('./logerr');
+import progressBar = require('./progress-bar');
+
+import nt = require('nt');
+
+export const command = 'hashcheck <torrent>';
+export const describe = 'Hash checks torrent file';
+export const builder = {
   maxFiles: {
     alias: 'f',
     describe: 'Max simultaneous files to open',
@@ -14,12 +21,14 @@ exports.builder = {
     defaultDescription: 'cwd',
   },
 };
-exports.handler = (argv) => {
-  const ss = require('streamspeed');
-  const nt = require('nt');
-  const logerr = require('./logerr');
-  const progressBar = require('./progress-bar');
 
+export interface HashCheckArgv {
+  torrent: string;
+  maxFiles?: number;
+  dir: string;
+}
+
+export const handler = (argv: HashCheckArgv): void => {
   nt.read(argv.torrent, (err, torrent) => {
     if (err) logerr(err);
 
@@ -28,14 +37,14 @@ exports.handler = (argv) => {
 
     hasher.on('error', logerr);
 
-    let color,
-      avg = 0;
-    hasher.on('progress', (_percent, _speed, a) => {
+    let color: string | undefined;
+    let avg = 0;
+    hasher.on('progress', (_percent: number, _speed: number, a: number) => {
       avg = a;
     });
 
-    hasher.on('match', (_i, _hash, percent) => {
-      progressBar(percent, ss.toHuman(avg, 's'), color);
+    hasher.on('match', (_i: number, _hash: string, percent: number) => {
+      progressBar(percent, ss.toHuman(avg, { timeUnit: 's' }), color);
     });
 
     // Change progress bar color to read on match error.

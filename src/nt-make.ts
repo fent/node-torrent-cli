@@ -1,6 +1,17 @@
-exports.command = 'make <file> [files...]';
-exports.describe = 'Make a torrent';
-exports.builder = {
+import fs from 'node:fs';
+import path from 'node:path';
+import chalk from 'chalk';
+import ss from 'streamspeed';
+
+import nt = require('nt');
+
+import confirmOverwrite = require('./confirm-overwrite');
+import logerr = require('./logerr');
+import progressBar = require('./progress-bar');
+
+export const command = 'make <file> [files...]';
+export const describe = 'Make a torrent';
+export const builder = {
   announceList: {
     alias: 'a',
     describe: 'Announce URLs',
@@ -54,26 +65,34 @@ exports.builder = {
     defaultDescription: 'cwd',
   },
 };
-exports.handler = async (argv) => {
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const ss = require('streamspeed');
-  const nt = require('nt');
-  const logerr = require('./logerr');
-  const progressBar = require('./progress-bar');
-  const confirmOverwrite = require('./confirm-overwrite');
-  const chalk = require('chalk');
 
+export interface MakeArgv {
+  file: string;
+  files: string[];
+  announceList?: string[];
+  comment?: string;
+  name?: string;
+  pieceLength?: string;
+  private?: boolean;
+  moreInfo?: Record<string, unknown>;
+  output?: string;
+  yes?: boolean;
+  maxFiles?: number;
+  dir: string;
+}
+
+export const handler = async (argv: MakeArgv): Promise<void> => {
   const announce = (() => {
-    let announce;
+    let ann: string | null = null;
     if (!argv.announceList) return null;
     if (argv.announceList.length > 1) {
-      announce = argv.announceList.shift();
+      ann = argv.announceList[0];
+      argv.announceList.shift();
     } else {
-      announce = argv.announceList[0];
+      ann = argv.announceList[0];
       delete argv.announceList;
     }
-    return announce;
+    return ann;
   })();
 
   let output = argv.output || argv.name || argv.file;
@@ -88,18 +107,18 @@ exports.handler = async (argv) => {
     [argv.file].concat(argv.files),
     argv,
   );
-  let infohash;
+  let infohash: string | undefined;
 
   nt.read(hasher, (err, torrent) => {
     if (err) logerr(err);
-    infohash = torrent.infoHash();
+    infohash = torrent?.infoHash();
   });
 
   console.time('Time taken');
 
   hasher.on('error', logerr);
-  hasher.on('progress', (percent, _speed, avg) => {
-    progressBar(percent, ss.toHuman(avg, 's'));
+  hasher.on('progress', (percent: number, _speed: number, avg: number) => {
+    progressBar(percent, ss.toHuman(avg, { timeUnit: 's' }));
   });
 
   // Prevent node from exiting.

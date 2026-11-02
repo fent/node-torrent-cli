@@ -1,34 +1,57 @@
-const path = require('node:path');
-const fs = require('node:fs');
-const assert = require('node:assert');
-const { execFile } = require('node:child_process');
+/// <reference path="./types/bncode.d.ts" />
+import assert from 'node:assert';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import bncode from 'bncode';
 
-const BIN = path.join(__dirname, '../bin/nt.js');
-const pkg = require('../package.json');
+const BIN = path.join(__dirname, '../src/nt.ts');
+const pkg = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'),
+);
 
-const run = (args, options = {}) => {
+interface RunOptions {
+  cwd?: string;
+  input?: string;
+}
+
+interface RunResult {
+  stdout: string;
+  stderr: string;
+}
+
+interface ExecError extends Error {
+  code?: number;
+  stdout?: string;
+  stderr?: string;
+}
+
+const run = (args: string[], options: RunOptions = {}): Promise<RunResult> => {
   return new Promise((resolve, reject) => {
     const child = execFile(
       process.execPath,
-      [BIN, ...args],
+      ['-r', 'ts-node/register/transpile-only', BIN, ...args],
       { cwd: __dirname, ...options },
       (err, stdout, stderr) => {
         if (err) {
-          err.stdout = stdout;
-          err.stderr = stderr;
-          return reject(err);
+          const execErr = err as ExecError;
+          execErr.stdout = stdout;
+          execErr.stderr = stderr;
+          return reject(execErr);
         }
         resolve({ stdout, stderr });
       },
     );
     if (options.input) {
-      child.stdin.write(options.input);
-      child.stdin.end();
+      child.stdin?.write(options.input);
+      child.stdin?.end();
     }
   });
 };
 
-describe('nt cli', () => {
+describe('nt cli', function () {
+  this.timeout(30000);
+
   const testFile = 'test-file.txt';
   const torrentFile = 'test-file.torrent';
   const testFilePath = path.join(__dirname, testFile);
@@ -60,12 +83,25 @@ describe('nt cli', () => {
   it('prints help with --help', async () => {
     const { stdout } = await run(['--help']);
     assert.ok(stdout.includes('Commands:'));
-    assert.ok(stdout.includes('nt.js make'));
+    assert.ok(stdout.includes('make'));
   });
 
   it('prints version with --version', async () => {
     const { stdout } = await run(['--version']);
     assert.equal(stdout.trim(), pkg.version);
+  });
+
+  it('executes compiled binary dist/nt.js directly', async () => {
+    const distBin = path.join(__dirname, '../dist/nt.js');
+    const { stdout } = await new Promise<{ stdout: string; stderr: string }>(
+      (resolve, reject) => {
+        execFile(distBin, ['--version'], (err, out, errOut) => {
+          if (err) return reject(err);
+          resolve({ stdout: out, stderr: errOut });
+        });
+      },
+    );
+    assert.strictEqual(stdout.trim(), pkg.version);
   });
 
   it('makes a torrent', async () => {
@@ -112,7 +148,6 @@ describe('nt cli', () => {
   });
 
   it('gets torrent announce-list', async () => {
-    const bncode = require('bncode');
     const decoded = bncode.decode(fs.readFileSync(torrentFilePath));
     decoded['announce-list'] = [
       [Buffer.from('http://tracker.example.com/announce')],
@@ -305,8 +340,9 @@ describe('nt cli', () => {
       await run(['get', 'name', 'invalid.torrent']);
       assert.fail('should have failed');
     } catch (err) {
-      assert.equal(err.code, 1);
-      assert.ok(err.stderr.includes('Error:'));
+      const execErr = err as ExecError;
+      assert.equal(execErr.code, 1);
+      assert.ok(execErr.stderr?.includes('Error:'));
     }
   });
 
@@ -315,8 +351,9 @@ describe('nt cli', () => {
       await run(['edit', 'invalid.torrent', '-y']);
       assert.fail('should have failed');
     } catch (err) {
-      assert.equal(err.code, 1);
-      assert.ok(err.stderr.includes('Error:'));
+      const execErr = err as ExecError;
+      assert.equal(execErr.code, 1);
+      assert.ok(execErr.stderr?.includes('Error:'));
     }
   });
 
@@ -325,8 +362,9 @@ describe('nt cli', () => {
       await run(['hashcheck', 'invalid.torrent']);
       assert.fail('should have failed');
     } catch (err) {
-      assert.equal(err.code, 1);
-      assert.ok(err.stderr.includes('Error:'));
+      const execErr = err as ExecError;
+      assert.equal(execErr.code, 1);
+      assert.ok(execErr.stderr?.includes('Error:'));
     }
   });
 });
