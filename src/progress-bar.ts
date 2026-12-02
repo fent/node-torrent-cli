@@ -1,40 +1,274 @@
+import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import chalk from 'chalk';
+import ss from 'streamspeed';
 
-/**
- * Progress bar constants.
- */
-const BAR = '♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥♥';
-const NOBAR = '♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡♡';
-const CLEAR = '                                        ';
+import type nt = require('nt');
 
-/**
- * Prints a progress bar at the given percent.
- */
-const progressBar = (
-  percent: number,
-  speed: string,
-  color?: 'green' | 'red' | string,
-): void => {
-  const chosenColor = color || 'green';
-  const rounded = Math.round(percent / (100 / BAR.length));
+const BAR_WIDTH = 22;
+const DEFAULT_BARS = 10;
 
-  // Pad percent.
-  const percentStr = percent.toFixed(2);
-  const paddedPercent = CLEAR.slice(0, 6 - percentStr.length) + percentStr;
+interface FileState {
+  id: string;
+  label: string;
+  length: number;
+  hashed: number;
+  status: 'queued' | 'active' | 'done';
+}
 
-  // Print to stdout.
-  const chalkColor = chosenColor === 'red' ? chalk.bold.red : chalk.bold.green;
-  process.stdout.write(
-    chalk.gray(' [') +
-      chalkColor(BAR.slice(0, rounded)) +
-      NOBAR.slice(0, BAR.length - rounded) +
-      chalk.gray('] ') +
-      chalk.bold(paddedPercent) +
-      chalk.gray('%') +
-      ' ' +
-      chalk.bold(speed) +
-      '  \r',
-  );
+interface ProgressOptions {
+  bars?: number;
+  mode?: 'make' | 'hashcheck';
+}
+
+interface ProgressDisplay {
+  render(): void;
+  finish(): void;
+  stop(): void;
+}
+
+const renderBar = (ratio: number): string => {
+  const clamped = Math.max(0, Math.min(1, ratio));
+  const filled = Math.round(clamped * BAR_WIDTH);
+  return `${'█'.repeat(filled)}${'░'.repeat(BAR_WIDTH - filled)}`;
 };
 
-export = progressBar;
+const truncate = (text: string, maxLen: number): string => {
+  if (text.length <= maxLen) return text.padEnd(maxLen, ' ');
+  return `...${text.slice(text.length - (maxLen - 3))}`;
+};
+
+const fitLine = (line: string): string => {
+  const maxWidth = (process.stdout.columns || 80) - 1;
+  const plain = stripVTControlCharacters(line);
+  if (plain.length <= maxWidth) return line;
+  return `${plain.slice(0, Math.max(0, maxWidth - 3))}...`;
+};
+
+/**
+ * Renders parallel file hashing progress bars for a Hasher instance.
+ */
+const createProgress = (
+  hasher: nt.Hasher,
+  dir: string,
+  options: ProgressOptions = {},
+): ProgressDisplay => {
+  const maxBars = Math.max(1, options.bars || DEFAULT_BARS);
+  const isHashCheck = options.mode === 'hashcheck';
+  const action = isHashCheck ? 'Checking' : 'Hashing';
+  const baseDir = path.resolve(dir);
+  const isTTY = Boolean(process.stdout.isTTY);
+
+  const fileMap = new Map<string, FileState>();
+  const pieceToFiles = new Map<number, FileState[]>();
+  const slots: Array<FileState | null> = Array.from(
+    { length: maxBars },
+    () => null,
+  );
+
+  let scanDone = isHashCheck;
+  let hashingStarted = isHashCheck;
+  let foundFiles = 0;
+  let pendingStats = 0;
+  let lastStatFile = '';
+  let totalFiles = 0;
+  let completedFiles = 0;
+  let overallPercent = 0;
+  let currentSpeed = 0;
+  let pieceSize = hasher.pieceLength || 1 << 18;
+  let renderedLines = 0;
+  let syncedTasks = 0;
+  let hasMatchError = false;
+  let stopped = false;
+
+  const assignSlot = (state: FileState): void => {
+    if (slots.includes(state)) return;
+    const emptyIdx = slots.indexOf(null);
+    if (emptyIdx !== -1) {
+      slots[emptyIdx] = state;
+      return;
+    }
+    const doneIdx = slots.findIndex((s) => s?.status === 'done');
+    if (doneIdx !== -1) {
+      slots[doneIdx] = state;
+    }
+  };
+
+  const syncTasks = (): void => {
+    const tasks = hasher.filetasks;
+    if (!tasks) return;
+    if (hasher.pieceLength) {
+      pieceSize = hasher.pieceLength;
+    }
+    while (syncedTasks < tasks.length) {
+      const task = tasks[syncedTasks++];
+      const fullPath = path.resolve(baseDir, ...task.path);
+      const startPiece = task.piece;
+      const endPiece =
+        task.length === 0
+          ? startPiece
+          : Math.floor((task.offset + task.length - 1) / pieceSize) +
+            startPiece;
+
+      const state: FileState = {
+        id: fullPath,
+        label: task.path.join('/'),
+        length: task.length,
+        hashed: 0,
+        status: task.length === 0 ? 'done' : 'queued',
+      };
+      if (state.status === 'done') completedFiles++;
+      fileMap.set(fullPath, state);
+
+      for (let p = startPiece; p <= endPiece; p++) {
+        const list = pieceToFiles.get(p);
+        if (list) list.push(state);
+        else pieceToFiles.set(p, [state]);
+      }
+    }
+    totalFiles = Math.max(foundFiles, tasks.length);
+  };
+
+  const render = (): void => {
+    if (!isTTY) return;
+    const scanLine = (): string => {
+      const totalKnown = foundFiles + pendingStats;
+      const pct =
+        totalKnown === 0 ? 0 : Math.round((foundFiles / totalKnown) * 100);
+      const label = lastStatFile ? `  ${lastStatFile}` : '';
+      return `▶ Scanning... ${foundFiles.toLocaleString()} / ${totalKnown.toLocaleString()} (${pct}%)${label}`;
+    };
+
+    if (!hashingStarted && !scanDone) {
+      process.stdout.write(`\r\x1b[2K${fitLine(scanLine())}`);
+      return;
+    }
+
+    const lines: string[] = [];
+    if (!scanDone) {
+      lines.push(scanLine());
+    }
+    const totalBar = hasMatchError
+      ? chalk.bold.red(renderBar(overallPercent / 100))
+      : renderBar(overallPercent / 100);
+    const speedStr = ss.toHuman(currentSpeed, { timeUnit: 's' });
+    const header = truncate(
+      `${action} ${completedFiles.toLocaleString()}/${totalFiles.toLocaleString()} files`,
+      30,
+    );
+    lines.push(
+      `▶ ${header}  [${totalBar}] ${overallPercent.toFixed(1).padStart(5)}%  ${speedStr}`,
+    );
+
+    for (const slot of slots) {
+      if (!slot) continue;
+      const icon = slot.status === 'done' ? '✔' : '●';
+      const ratio = slot.hashed / slot.length;
+      const pct = `${(Math.min(1, ratio) * 100).toFixed(1).padStart(5)}%`;
+      const sizeStr = ss.toHuman(slot.length).padStart(8);
+      lines.push(
+        `  ${icon} ${truncate(slot.label, 28)}  [${renderBar(ratio)}] ${pct}  ${sizeStr}`,
+      );
+    }
+
+    if (renderedLines > 0) {
+      process.stdout.write(`\x1b[${renderedLines}A`);
+    }
+    for (const line of lines) {
+      process.stdout.write(`\r\x1b[2K${fitLine(line)}\n`);
+    }
+    for (let i = lines.length; i < renderedLines; i++) {
+      process.stdout.write('\r\x1b[2K\n');
+    }
+    if (lines.length < renderedLines) {
+      process.stdout.write(`\x1b[${renderedLines - lines.length}A`);
+    }
+    renderedLines = lines.length;
+  };
+
+  let timer: NodeJS.Timeout | null = null;
+  if (isTTY) {
+    render();
+    timer = setInterval(render, 50);
+    timer.unref();
+  }
+
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+
+  const finish = (): void => {
+    stop();
+    scanDone = true;
+    hashingStarted = true;
+    syncTasks();
+    overallPercent = 100;
+    for (const state of fileMap.values()) {
+      state.hashed = state.length;
+      state.status = 'done';
+    }
+    completedFiles = totalFiles;
+    render();
+  };
+
+  hasher.on('stat', (file: string, found: number, pending: number) => {
+    foundFiles = found;
+    pendingStats = pending;
+    lastStatFile = path.relative(baseDir, file) || '.';
+    syncTasks();
+  });
+
+  hasher.on('ready', () => {
+    scanDone = true;
+    hashingStarted = true;
+    syncTasks();
+    if (hasher.filetasks) {
+      totalFiles = hasher.filetasks.length;
+    }
+    render();
+  });
+
+  hasher.on('open', (file: string) => {
+    hashingStarted = true;
+    syncTasks();
+    const state = fileMap.get(file);
+    if (!state || state.status === 'done') return;
+    state.status = 'active';
+    assignSlot(state);
+  });
+
+  hasher.on('hash', (index: number) => {
+    hashingStarted = true;
+    syncTasks();
+    const states = pieceToFiles.get(index);
+    if (!states) return;
+    for (const state of states) {
+      if (state.status === 'done') continue;
+      state.status = 'active';
+      assignSlot(state);
+      state.hashed = Math.min(state.length, state.hashed + pieceSize);
+      if (state.hashed >= state.length) {
+        state.status = 'done';
+        completedFiles++;
+      }
+    }
+  });
+
+  hasher.on('progress', (percent: number, speed: number) => {
+    overallPercent = percent;
+    currentSpeed = speed;
+  });
+
+  hasher.on('matcherror', () => {
+    hasMatchError = true;
+  });
+
+  return { render, finish, stop };
+};
+
+export = createProgress;

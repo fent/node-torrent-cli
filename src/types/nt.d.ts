@@ -25,18 +25,26 @@ declare module 'nt' {
     [key: string]: unknown;
   }
 
+  export interface FileTask {
+    path: string[];
+    length: number;
+    piece: number;
+    offset: number;
+  }
+
+  export interface Hasher extends EventEmitter {
+    pieceLength?: number;
+    filetasks?: FileTask[];
+    totalSize?: number;
+    pieces?: number;
+    toggle(): void;
+  }
+
   export interface Torrent {
     metadata: TorrentMetadata;
     infoHash(): string;
     createWriteStream(path: string): Writable;
-    hashCheck(
-      dir: string,
-      options?: { maxFiles?: number },
-    ): EventEmitter & { toggle(): void };
-  }
-
-  export interface Hasher extends EventEmitter {
-    toggle(): void;
+    hashCheck(dir: string, options?: { maxFiles?: number }): Hasher;
   }
 
   export function read(

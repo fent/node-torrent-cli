@@ -1,7 +1,5 @@
-import ss from 'streamspeed';
-
 import logerr = require('./logerr');
-import progressBar = require('./progress-bar');
+import createProgress = require('./progress-bar');
 
 import nt = require('nt');
 
@@ -11,6 +9,11 @@ export const builder = {
   maxFiles: {
     alias: 'f',
     describe: 'Max simultaneous files to open',
+    number: true,
+  },
+  bars: {
+    alias: 'b',
+    describe: 'Max parallel progress bars',
     number: true,
   },
   dir: {
@@ -25,6 +28,7 @@ export const builder = {
 export interface HashCheckArgv {
   torrent: string;
   maxFiles?: number;
+  bars?: number;
   dir: string;
 }
 
@@ -35,21 +39,14 @@ export const handler = (argv: HashCheckArgv): void => {
     const hasher = torrent.hashCheck(argv.dir, argv);
     console.time('Time taken');
 
-    hasher.on('error', logerr);
-
-    let color: string | undefined;
-    let avg = 0;
-    hasher.on('progress', (_percent: number, _speed: number, a: number) => {
-      avg = a;
+    const progress = createProgress(hasher, argv.dir, {
+      bars: argv.bars,
+      mode: 'hashcheck',
     });
 
-    hasher.on('match', (_i: number, _hash: string, percent: number) => {
-      progressBar(percent, ss.toHuman(avg, { timeUnit: 's' }), color);
-    });
-
-    // Change progress bar color to read on match error.
-    hasher.on('matcherror', () => {
-      color = 'red';
+    hasher.on('error', (hashErr: Error) => {
+      progress.stop();
+      logerr(hashErr);
     });
 
     // Prevent node from exiting.
@@ -57,12 +54,14 @@ export const handler = (argv: HashCheckArgv): void => {
 
     hasher.on('end', () => {
       clearInterval(iid);
+      progress.finish();
       console.log('\nFinished hash checking torrent');
       console.timeEnd('Time taken');
     });
 
     process.on('SIGINT', () => {
       clearInterval(iid);
+      progress.stop();
       process.stdout.write('\n');
       process.exit(1);
     });

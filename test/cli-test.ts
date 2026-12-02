@@ -295,10 +295,7 @@ describe('nt cli', function () {
       'corrupt.torrent',
       '-y',
     ]);
-    fs.writeFileSync(
-      path.join(__dirname, 'corrupt.txt'),
-      'modified content 123',
-    );
+    fs.writeFileSync(path.join(__dirname, 'corrupt.txt'), 'modified content');
     const { stdout } = await run([
       'hashcheck',
       'corrupt.torrent',

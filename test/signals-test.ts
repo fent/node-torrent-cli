@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import sinon from 'sinon';
 
 import nt = require('nt');
+import ntMake = require('nt/dist/make');
 
 import * as edit from '../src/nt-edit';
 import * as hashcheck from '../src/nt-hashcheck';
@@ -29,7 +30,7 @@ describe('signals and handler edge cases', () => {
         toggle: sinon.SinonSpy;
       };
       mockHasher.toggle = sandbox.spy();
-      sandbox.stub(nt, 'makeWrite').returns(mockHasher as nt.Hasher);
+      sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
       sandbox.stub(nt, 'read');
       const exitStub = sandbox.stub(process, 'exit');
       const stdoutStub = sandbox.stub(process.stdout, 'write');
@@ -75,7 +76,7 @@ describe('signals and handler edge cases', () => {
         toggle: sinon.SinonSpy;
       };
       mockHasher.toggle = sandbox.spy();
-      sandbox.stub(nt, 'makeWrite').returns(mockHasher as nt.Hasher);
+      sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
       sandbox.stub(nt, 'read');
       const exitStub = sandbox.stub(process, 'exit');
       const stdoutStub = sandbox.stub(process.stdout, 'write');
@@ -113,7 +114,7 @@ describe('signals and handler edge cases', () => {
     it('handles nt.read error and hasher end rename error', async () => {
       const mockHasher = new EventEmitter() as nt.Hasher;
       const mockTorrent = { infoHash: () => 'hash123' };
-      sandbox.stub(nt, 'makeWrite').returns(mockHasher);
+      sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
       sandbox
         .stub(nt, 'read')
         .callsFake(
@@ -141,6 +142,7 @@ describe('signals and handler edge cases', () => {
         dir: '.',
       });
 
+      mockHasher.emit('error', new Error('hash err'));
       mockHasher.emit('end');
       await new Promise((r) => setTimeout(r, 50));
 
@@ -156,7 +158,7 @@ describe('signals and handler edge cases', () => {
 
     it('returns null announce when announceList is not provided', async () => {
       const mockHasher = new EventEmitter() as nt.Hasher;
-      sandbox.stub(nt, 'makeWrite').returns(mockHasher);
+      sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
       sandbox.stub(nt, 'read');
       sandbox.stub(process, 'exit');
       sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => cb(null));
@@ -171,6 +173,7 @@ describe('signals and handler edge cases', () => {
         dir: '.',
       });
 
+      mockHasher.emit('error', new Error('hash err'));
       mockHasher.emit('end');
       await new Promise((r) => setTimeout(r, 50));
 
@@ -186,8 +189,9 @@ describe('signals and handler edge cases', () => {
 
     it('executes interval callback with fake timers', async () => {
       const clock = sandbox.useFakeTimers();
+      sandbox.stub(process.stdout, 'write');
       const mockHasher = new EventEmitter() as nt.Hasher;
-      sandbox.stub(nt, 'makeWrite').returns(mockHasher);
+      sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
       sandbox.stub(nt, 'read');
       sandbox.stub(process, 'exit');
       sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => cb(null));
@@ -238,6 +242,7 @@ describe('signals and handler edge cases', () => {
       mockHasher.emit('progress', 50, 1000, 1000);
       mockHasher.emit('matcherror');
       mockHasher.emit('match', 0, 'hash', 50);
+      mockHasher.emit('error', new Error('check err'));
 
       const newSigint = process
         .listeners('SIGINT')
@@ -262,6 +267,7 @@ describe('signals and handler edge cases', () => {
 
     it('executes interval callback with fake timers', () => {
       const clock = sandbox.useFakeTimers();
+      sandbox.stub(process.stdout, 'write');
       const mockHasher = new EventEmitter();
       const mockTorrent = {
         hashCheck: sandbox.stub().returns(mockHasher),

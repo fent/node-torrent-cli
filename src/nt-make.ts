@@ -1,13 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import chalk from 'chalk';
-import ss from 'streamspeed';
 
 import nt = require('nt');
 
 import confirmOverwrite = require('./confirm-overwrite');
 import logerr = require('./logerr');
-import progressBar = require('./progress-bar');
+import createProgress = require('./progress-bar');
 
 export const command = 'make <file> [files...]';
 export const describe = 'Make a torrent';
@@ -57,6 +56,11 @@ export const builder = {
     describe: 'Max simultaneous files to open',
     number: true,
   },
+  bars: {
+    alias: 'b',
+    describe: 'Max parallel progress bars',
+    number: true,
+  },
   dir: {
     alias: 'd',
     describe: 'Torrent root directory',
@@ -78,6 +82,7 @@ export interface MakeArgv {
   output?: string;
   yes?: boolean;
   maxFiles?: number;
+  bars?: number;
   dir: string;
 }
 
@@ -116,9 +121,11 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
 
   console.time('Time taken');
 
-  hasher.on('error', logerr);
-  hasher.on('progress', (percent: number, _speed: number, avg: number) => {
-    progressBar(percent, ss.toHuman(avg, { timeUnit: 's' }));
+  const progress = createProgress(hasher, argv.dir, { bars: argv.bars });
+
+  hasher.on('error', (err: Error) => {
+    progress.stop();
+    logerr(err);
   });
 
   // Prevent node from exiting.
@@ -126,6 +133,7 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
 
   hasher.on('end', () => {
     clearInterval(iid);
+    progress.finish();
     fs.rename(tmpOutput, output, (err) => {
       if (err) logerr(err);
       console.log(`\nFile written to \`${chalk.bold(output)}\``);
@@ -137,6 +145,7 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
   // Clean up on forced exit.
   process.on('SIGINT', () => {
     clearInterval(iid);
+    progress.stop();
     fs.unlink(tmpOutput, (err) => {
       if (err) logerr(err);
       process.stdout.write('\n');
