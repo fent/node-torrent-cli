@@ -80,6 +80,18 @@ const createProgress = (
   let syncedTasks = 0;
   let hasMatchError = false;
   let stopped = false;
+  let lastTermProgress = '';
+
+  const setTermProgress = (state: number, percent?: number): void => {
+    if (!isTTY) return;
+    const seq =
+      percent == null
+        ? `\x1b]9;4;${state}\x07`
+        : `\x1b]9;4;${state};${Math.max(0, Math.min(100, Math.round(percent)))}\x07`;
+    if (seq === lastTermProgress) return;
+    lastTermProgress = seq;
+    process.stdout.write(seq);
+  };
 
   const assignSlot = (state: FileState): void => {
     if (slots.includes(state)) return;
@@ -140,8 +152,14 @@ const createProgress = (
     };
 
     if (!hashingStarted && !scanDone) {
+      setTermProgress(3);
       process.stdout.write(`\r\x1b[2K${fitLine(scanLine())}`);
       return;
+    }
+
+    if (!stopped) {
+      const state = hasher.paused ? 4 : hasMatchError ? 2 : 1;
+      setTermProgress(state, overallPercent);
     }
 
     const lines: string[] = [];
@@ -200,6 +218,7 @@ const createProgress = (
       clearInterval(timer);
       timer = null;
     }
+    setTermProgress(0);
   };
 
   const finish = (): void => {

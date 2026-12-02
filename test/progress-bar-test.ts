@@ -108,6 +108,11 @@ describe('progress-bar', () => {
     hasher.emit('progress', 25, 1024, 1024);
     clock.tick(50);
 
+    // Paused state emits OSC 9;4;4;<pct>
+    hasher.paused = true;
+    progress.render();
+    hasher.paused = false;
+
     // Finish scanning (line count shrinks by 1, triggering clear-extra-lines branch)
     hasher.filetasks?.push(tasks[2], tasks[3]);
     hasher.emit('ready');
@@ -135,6 +140,10 @@ describe('progress-bar', () => {
     assert.ok(output.includes('Hashing'));
     assert.ok(!output.includes('(idle)'));
     assert.ok(output.includes('100.0%'));
+    assert.ok(output.includes('\x1b]9;4;3\x07'));
+    assert.ok(output.includes('\x1b]9;4;1;25\x07'));
+    assert.ok(output.includes('\x1b]9;4;4;25\x07'));
+    assert.ok(output.includes('\x1b]9;4;0\x07'));
     clock.restore();
   });
 
@@ -181,5 +190,7 @@ describe('progress-bar', () => {
     assert.ok(output.includes('Checking'));
     assert.ok(output.includes('...'));
     assert.ok(output.includes('MB/s'));
+    assert.ok(output.includes('\x1b]9;4;2;0\x07'));
+    assert.ok(output.includes('\x1b]9;4;0\x07'));
   });
 });

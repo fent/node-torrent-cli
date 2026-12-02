@@ -37,6 +37,7 @@ declare module 'nt' {
     filetasks?: FileTask[];
     totalSize?: number;
     pieces?: number;
+    paused?: boolean;
     toggle(): void;
   }
 
