@@ -16,8 +16,6 @@ describe('signals and handler edge cases', () => {
 
   beforeEach(() => {
     sandbox = sinon.createSandbox();
-    sandbox.stub(console, 'time');
-    sandbox.stub(console, 'timeEnd');
   });
 
   afterEach(() => {

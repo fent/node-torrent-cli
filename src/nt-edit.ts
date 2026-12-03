@@ -116,7 +116,7 @@ export const handler = async (argv: EditArgv): Promise<void> => {
       fs.rename(tmpOutput, output, (err) => {
         if (err) logerr(err);
 
-        console.log(`File written to \`${chalk.bold(output)}\``);
+        console.log(`File written to ${chalk.bold(output)}`);
       });
     });
   });

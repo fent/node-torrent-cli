@@ -133,7 +133,7 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
     infohash = torrent?.infoHash();
   });
 
-  console.time('Time taken');
+  const startTime = Date.now();
 
   const progress = createProgress(hasher, dir, { bars: argv.bars });
 
@@ -150,9 +150,12 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
     progress.finish();
     fs.rename(tmpOutput, output, (err) => {
       if (err) logerr(err);
-      console.log(`\nFile written to \`${chalk.bold(output)}\``);
+      console.log(`\nFile written to ${chalk.bold(output)}`);
       console.log('Info hash:', chalk.bold(infohash));
-      console.timeEnd('Time taken');
+      console.log(
+        'Time taken:',
+        chalk.bold(`${((Date.now() - startTime) / 1000).toFixed(2)}s`),
+      );
     });
   });
 

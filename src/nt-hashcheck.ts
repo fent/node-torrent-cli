@@ -1,3 +1,5 @@
+import chalk from 'chalk';
+
 import logerr = require('./logerr');
 import createProgress = require('./progress-bar');
 
@@ -37,7 +39,7 @@ export const handler = (argv: HashCheckArgv): void => {
     if (err) logerr(err);
 
     const hasher = torrent.hashCheck(argv.dir, argv);
-    console.time('Time taken');
+    const startTime = Date.now();
 
     const progress = createProgress(hasher, argv.dir, {
       bars: argv.bars,
@@ -56,7 +58,10 @@ export const handler = (argv: HashCheckArgv): void => {
       clearInterval(iid);
       progress.finish();
       console.log('\nFinished hash checking torrent');
-      console.timeEnd('Time taken');
+      console.log(
+        'Time taken:',
+        chalk.bold(`${((Date.now() - startTime) / 1000).toFixed(2)}s`),
+      );
     });
 
     process.on('SIGINT', () => {
