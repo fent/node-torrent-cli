@@ -335,6 +335,77 @@ describe('signals and handler edge cases', () => {
       mockHasher.emit('end');
       clock.restore();
     });
+
+    it('summarizes >10 mismatches and grouped errors with and without verbose', () => {
+      const logs: string[] = [];
+      const errs: string[] = [];
+      sandbox.stub(console, 'log').callsFake((...args: unknown[]) => {
+        logs.push(args.join(' '));
+      });
+      sandbox.stub(console, 'error').callsFake((...args: unknown[]) => {
+        errs.push(args.join(' '));
+      });
+      const initialSigint = process.listeners('SIGINT');
+      const initialSigtstp = process.listeners('SIGTSTP');
+
+      for (const verbose of [false, true]) {
+        const mockHasher = new EventEmitter();
+        const mockTorrent = {
+          hashCheck: sandbox.stub().returns(mockHasher),
+        };
+        sandbox.restore();
+        sandbox.stub(console, 'log').callsFake((...args: unknown[]) => {
+          logs.push(args.join(' '));
+        });
+        sandbox.stub(console, 'error').callsFake((...args: unknown[]) => {
+          errs.push(args.join(' '));
+        });
+        sandbox
+          .stub(nt, 'read')
+          .callsFake(
+            (
+              _file: unknown,
+              cb: (err: Error | null, torrent: nt.Torrent) => void,
+            ) => {
+              cb(null, mockTorrent as unknown as nt.Torrent);
+            },
+          );
+
+        hashcheck.handler({
+          torrent: 'test.torrent',
+          dir: '.',
+          continue: true,
+          verbose,
+        });
+        for (let i = 0; i < 12; i++) {
+          mockHasher.emit('matcherror', i);
+        }
+        const enoent = Object.assign(new Error('ENOENT: missing'), {
+          code: 'ENOENT',
+        });
+        mockHasher.emit('error', enoent);
+        mockHasher.emit('error', new Error('Stream length mismatch for x'));
+        mockHasher.emit('error', new Error('EACCES: denied'));
+        mockHasher.emit('end');
+      }
+
+      const out = logs.join('\n');
+      assert.ok(out.includes('and 2 more (use -v to list)'));
+      assert.ok(out.includes('#11'));
+      assert.ok(out.includes('1 missing, 1 size mismatch, 1 other'));
+      assert.ok(errs.join('\n').includes('EACCES: denied'));
+
+      for (const l of process
+        .listeners('SIGINT')
+        .filter((x) => !initialSigint.includes(x))) {
+        process.removeListener('SIGINT', l);
+      }
+      for (const l of process
+        .listeners('SIGTSTP')
+        .filter((x) => !initialSigtstp.includes(x))) {
+        process.removeListener('SIGTSTP', l);
+      }
+    });
   });
 
   describe('nt-edit', () => {

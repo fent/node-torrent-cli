@@ -25,6 +25,7 @@ interface ProgressDisplay {
   render(): void;
   finish(): void;
   stop(): void;
+  markError(): void;
 }
 
 const renderBar = (ratio: number): string => {
@@ -283,11 +284,13 @@ const createProgress = (
     currentSpeed = speed;
   });
 
-  hasher.on('matcherror', () => {
+  const markError = (): void => {
     hasMatchError = true;
-  });
+  };
 
-  return { render, finish, stop };
+  hasher.on('matcherror', markError);
+
+  return { render, finish, stop, markError };
 };
 
 export = createProgress;

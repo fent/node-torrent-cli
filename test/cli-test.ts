@@ -305,6 +305,37 @@ describe('nt cli', function () {
       __dirname,
     ]);
     assert.ok(stdout.includes('Finished hash checking torrent'));
+    assert.ok(stdout.includes('Matched: 0%'));
+    assert.ok(stdout.includes('Mismatched pieces: 1 (#0)'));
+
+    fs.writeFileSync(
+      path.join(__dirname, 'corrupt.txt'),
+      'modified content longer',
+    );
+    const res = await run([
+      'hashcheck',
+      'corrupt.torrent',
+      '-d',
+      __dirname,
+      '-c',
+    ]);
+    assert.ok(res.stdout.includes('Finished hash checking torrent'));
+    assert.ok(res.stdout.includes('Unchecked pieces: 1'));
+    assert.ok(
+      res.stdout.includes('Errors: 1 (1 size mismatch) (use -v to list)'),
+    );
+    assert.equal(res.stderr, '');
+
+    const resVerbose = await run([
+      'hashcheck',
+      'corrupt.torrent',
+      '-d',
+      __dirname,
+      '-c',
+      '-v',
+    ]);
+    assert.ok(resVerbose.stdout.includes('Errors: 1 (1 size mismatch)'));
+    assert.ok(resVerbose.stderr.includes('Stream length mismatch'));
   });
 
   it('edits multi-file torrent name, announce, and toggles private flag', async () => {
