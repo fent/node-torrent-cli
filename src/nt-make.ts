@@ -15,6 +15,7 @@ export const builder = {
     alias: 'a',
     describe: 'Announce URLs',
     array: true,
+    nargs: 1,
     demandOption: true,
   },
   comment: {
@@ -87,17 +88,14 @@ export interface MakeArgv {
 }
 
 export const handler = async (argv: MakeArgv): Promise<void> => {
+  let announceList: Buffer[][] | undefined;
   const announce = (() => {
-    let ann: string | null = null;
     if (!argv.announceList) return null;
-    if (argv.announceList.length > 1) {
-      ann = argv.announceList[0];
-      argv.announceList.shift();
-    } else {
-      ann = argv.announceList[0];
-      delete argv.announceList;
+    const [first, ...rest] = argv.announceList;
+    if (rest.length > 0) {
+      announceList = rest.map((url) => [Buffer.from(url)]);
     }
-    return ann;
+    return first;
   })();
 
   const rawFiles = [argv.file].concat(argv.files);
@@ -125,7 +123,10 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
   if (!argv.yes && !(await confirmOverwrite(output))) return;
 
   const tmpOutput = `${output}.tmp`;
-  const hasher = nt.makeWrite(tmpOutput, announce, dir, files, argv);
+  const hasher = nt.makeWrite(tmpOutput, announce, dir, files, {
+    ...argv,
+    announceList,
+  });
   let infohash: string | undefined;
 
   nt.read(hasher, (err, torrent) => {

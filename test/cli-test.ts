@@ -211,10 +211,12 @@ describe('nt cli', function () {
     fs.writeFileSync(path.join(__dirname, 'file2.txt'), 'second file');
     const { stdout } = await run([
       'make',
-      testFile,
-      'file2.txt',
       '-a',
       'http://tracker1.example.com/announce',
+      '-a',
+      'http://tracker2.example.com/announce',
+      testFile,
+      'file2.txt',
       '-c',
       'multi comment',
       '-p',

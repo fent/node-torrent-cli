@@ -17,6 +17,7 @@ export const builder = {
   announceList: {
     describe: 'Announce URL list',
     array: true,
+    nargs: 1,
   },
   comment: {
     alias: 'c',
@@ -53,7 +54,7 @@ export const builder = {
 export interface EditArgv {
   torrent: string;
   announce?: string;
-  announceList?: string[][];
+  announceList?: string[];
   comment?: string;
   name?: string;
   private?: boolean;
@@ -79,7 +80,7 @@ export const handler = async (argv: EditArgv): Promise<void> => {
     }
 
     if (argv.announceList) {
-      metadata['announce-list'] = argv.announceList;
+      metadata['announce-list'] = argv.announceList.map((url) => [url]);
     }
 
     if (argv.comment) {

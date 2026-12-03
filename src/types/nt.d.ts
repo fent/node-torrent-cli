@@ -59,6 +59,7 @@ declare module 'nt' {
     dir: string,
     files: string[],
     options?: {
+      announceList?: Array<Array<string | Buffer>>;
       pieceLength?: string;
       maxFiles?: number;
       comment?: string;
