@@ -1,4 +1,3 @@
-/// <reference path="../src/types/nt.d.ts" />
 import assert from 'node:assert';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
@@ -10,6 +9,16 @@ import ntMake = require('nt/dist/make');
 import * as edit from '../src/nt-edit';
 import * as hashcheck from '../src/nt-hashcheck';
 import * as make from '../src/nt-make';
+
+const stubRead = (
+  sandbox: sinon.SinonSandbox,
+  err: Error | null,
+  torrent: unknown,
+) => {
+  sandbox.stub(nt, 'read').callsFake(((_file: unknown, cb: nt.ReadCallback) => {
+    cb(err, torrent as nt.Torrent);
+  }) as never);
+};
 
 describe('signals and handler edge cases', () => {
   let sandbox: sinon.SinonSandbox;
@@ -113,16 +122,7 @@ describe('signals and handler edge cases', () => {
       const mockHasher = new EventEmitter() as nt.Hasher;
       const mockTorrent = { infoHash: () => 'hash123' };
       sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
-      sandbox
-        .stub(nt, 'read')
-        .callsFake(
-          (
-            _hasher: unknown,
-            cb: (err: Error | null, torrent: nt.Torrent) => void,
-          ) => {
-            cb(new Error('read err'), mockTorrent as unknown as nt.Torrent);
-          },
-        );
+      stubRead(sandbox, new Error('read err'), mockTorrent);
       sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => {
         cb(new Error('rename err'));
       });
@@ -266,16 +266,7 @@ describe('signals and handler edge cases', () => {
       const mockTorrent = {
         hashCheck: sandbox.stub().returns(mockHasher),
       };
-      sandbox
-        .stub(nt, 'read')
-        .callsFake(
-          (
-            _file: unknown,
-            cb: (err: Error | null, torrent: nt.Torrent) => void,
-          ) => {
-            cb(null, mockTorrent as unknown as nt.Torrent);
-          },
-        );
+      stubRead(sandbox, null, mockTorrent);
       const exitStub = sandbox.stub(process, 'exit');
       const stdoutStub = sandbox.stub(process.stdout, 'write');
 
@@ -320,16 +311,7 @@ describe('signals and handler edge cases', () => {
       const mockTorrent = {
         hashCheck: sandbox.stub().returns(mockHasher),
       };
-      sandbox
-        .stub(nt, 'read')
-        .callsFake(
-          (
-            _file: unknown,
-            cb: (err: Error | null, torrent: nt.Torrent) => void,
-          ) => {
-            cb(null, mockTorrent as unknown as nt.Torrent);
-          },
-        );
+      stubRead(sandbox, null, mockTorrent);
       hashcheck.handler({ torrent: 'test.torrent', dir: '.' });
       clock.tick(500000);
       mockHasher.emit('end');
@@ -360,16 +342,7 @@ describe('signals and handler edge cases', () => {
         sandbox.stub(console, 'error').callsFake((...args: unknown[]) => {
           errs.push(args.join(' '));
         });
-        sandbox
-          .stub(nt, 'read')
-          .callsFake(
-            (
-              _file: unknown,
-              cb: (err: Error | null, torrent: nt.Torrent) => void,
-            ) => {
-              cb(null, mockTorrent as unknown as nt.Torrent);
-            },
-          );
+        stubRead(sandbox, null, mockTorrent);
 
         hashcheck.handler({
           torrent: 'test.torrent',
@@ -422,16 +395,7 @@ describe('signals and handler edge cases', () => {
         },
         createWriteStream: sandbox.stub().returns(mockWs),
       };
-      sandbox
-        .stub(nt, 'read')
-        .callsFake(
-          (
-            _file: unknown,
-            cb: (err: Error | null, torrent: nt.Torrent) => void,
-          ) => {
-            cb(null, mockTorrent as unknown as nt.Torrent);
-          },
-        );
+      stubRead(sandbox, null, mockTorrent);
       sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => {
         cb(new Error('rename err'));
       });

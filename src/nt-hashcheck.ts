@@ -72,7 +72,7 @@ export const handler = (argv: HashCheckArgv): void => {
   nt.read(argv.torrent, (err, torrent) => {
     if (err) logerr(err);
 
-    const hasher = torrent.hashCheck(argv.dir, argv);
+    const hasher = (torrent as nt.Torrent).hashCheck(argv.dir, argv);
     const startTime = Date.now();
     let percentMatched = 0;
     let matchedPieces = 0;

@@ -13,7 +13,6 @@
     "noUnusedParameters": true,
     "alwaysStrict": true,
     "esModuleInterop": true,
-    "typeRoots": ["./node_modules/@types", "./src/types", "./test/types"],
     "outDir": "dist"
   }
 }

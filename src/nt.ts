@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/// <reference path="./types/nt.d.ts" />
 
 import yargs = require('yargs');
 import logerr = require('./logerr');
@@ -25,7 +24,7 @@ yargs
           const torrentPath = argv.torrent as string;
           nt.read(torrentPath, (err, torrent) => {
             if (err) logerr(err);
-            const results = cb(torrent);
+            const results = cb(torrent as nt.Torrent);
             if (results) {
               console.log(
                 Array.isArray(results) ? results.join('\n') : results,
@@ -46,14 +45,13 @@ yargs
           {},
           get((torrent) => {
             const piece = 20;
-            const len = torrent.metadata.info.pieces.length / piece;
+            const pieces = torrent.metadata.info.pieces as Buffer;
+            const len = pieces.length / piece;
             const results: string[] = [];
             for (let i = 0; i < len; i++) {
               const from = i * piece;
               const to = (i + 1) * piece;
-              results.push(
-                torrent.metadata.info.pieces.toString('hex', from, to),
-              );
+              results.push(pieces.toString('hex', from, to));
             }
             return results;
           }),

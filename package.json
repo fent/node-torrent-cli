@@ -29,7 +29,7 @@
   "preferGlobal": true,
   "dependencies": {
     "chalk": "^3.0.0",
-    "nt": "^0.7.1",
+    "nt": "^0.10.2",
     "streamspeed": "^2.0.0",
     "yargs": "^16.0.3",
     "yesno": "^0.3.1"

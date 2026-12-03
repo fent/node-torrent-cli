@@ -1,9 +1,7 @@
-/// <reference path="./types/bncode.d.ts" />
 import assert from 'node:assert';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import bncode from 'bncode';
 
 const BIN = path.join(__dirname, '../src/nt.ts');
 const pkg = JSON.parse(
@@ -148,11 +146,13 @@ describe('nt cli', function () {
   });
 
   it('gets torrent announce-list', async () => {
-    const decoded = bncode.decode(fs.readFileSync(torrentFilePath));
-    decoded['announce-list'] = [
-      [Buffer.from('http://tracker.example.com/announce')],
-    ];
-    fs.writeFileSync(torrentFilePath, bncode.encode(decoded));
+    await run([
+      'edit',
+      torrentFile,
+      '--announceList',
+      'http://tracker.example.com/announce',
+      '-y',
+    ]);
     const { stdout } = await run(['get', 'announce-list', torrentFile]);
     assert.ok(stdout.includes('http://tracker.example.com/announce'));
   });

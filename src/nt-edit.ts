@@ -73,7 +73,8 @@ export const handler = async (argv: EditArgv): Promise<void> => {
     if (err) logerr(err);
 
     // Edit torrent object.
-    const metadata = torrent.metadata;
+    const t = torrent as nt.Torrent;
+    const metadata = t.metadata;
 
     if (argv.announce) {
       metadata.announce = argv.announce;
@@ -110,7 +111,7 @@ export const handler = async (argv: EditArgv): Promise<void> => {
     }
 
     // Write new torrent file.
-    const ws = torrent.createWriteStream(tmpOutput);
+    const ws = t.createWriteStream(tmpOutput);
 
     ws.on('error', logerr);
     ws.on('close', () => {

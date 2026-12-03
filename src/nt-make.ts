@@ -30,6 +30,7 @@ export const builder = {
   pieceLength: {
     alias: 'i',
     describe: 'Set piece to 2^n bytes',
+    number: true,
     defaultDescription: '256KB',
   },
   private: {
@@ -77,7 +78,7 @@ export interface MakeArgv {
   announceList?: string[];
   comment?: string;
   name?: string;
-  pieceLength?: string;
+  pieceLength?: number;
   private?: boolean;
   moreInfo?: Record<string, unknown>;
   output?: string;
@@ -123,7 +124,7 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
   if (!argv.yes && !(await confirmOverwrite(output))) return;
 
   const tmpOutput = `${output}.tmp`;
-  const hasher = nt.makeWrite(tmpOutput, announce, dir, files, {
+  const hasher = nt.makeWrite(tmpOutput, announce as string, dir, files, {
     ...argv,
     announceList,
   });

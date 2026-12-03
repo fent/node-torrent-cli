@@ -1,4 +1,3 @@
-/// <reference path="../src/types/nt.d.ts" />
 import assert from 'node:assert';
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
@@ -12,9 +11,9 @@ const makeMockHasher = (
   pieceLength?: number,
 ): nt.Hasher => {
   const hasher = new EventEmitter() as nt.Hasher;
-  hasher.filetasks = filetasks;
-  hasher.pieceLength = pieceLength;
-  hasher.toggle = () => {};
+  hasher.filetasks = filetasks as nt.FileTask[];
+  hasher.pieceLength = pieceLength as number;
+  hasher.toggle = () => true;
   return hasher;
 };
 
