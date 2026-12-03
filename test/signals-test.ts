@@ -187,6 +187,56 @@ describe('signals and handler edge cases', () => {
       for (const l of newSigtstp) process.removeListener('SIGTSTP', l);
     });
 
+    it('resolves common root dir for paths outside argv.dir and handles "."', async () => {
+      const mockHasher = new EventEmitter() as nt.Hasher;
+      const makeWriteStub = sandbox
+        .stub(ntMake, 'makeWrite')
+        .returns(mockHasher as never);
+      sandbox.stub(nt, 'read');
+      sandbox.stub(process.stdout, 'write');
+      sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => cb(null));
+
+      const initialSigintListeners = process.listeners('SIGINT');
+      const initialSigtstpListeners = process.listeners('SIGTSTP');
+
+      await make.handler({
+        file: '/tmp/a/one',
+        files: ['/tmp/b/two'],
+        announceList: ['http://a.com'],
+        yes: true,
+        dir: '/tmp/other',
+      });
+      mockHasher.emit('end');
+
+      assert.equal(makeWriteStub.firstCall.args[0], 'one.torrent.tmp');
+      assert.equal(makeWriteStub.firstCall.args[2], '/tmp');
+      assert.deepEqual(makeWriteStub.firstCall.args[3], ['a/one', 'b/two']);
+
+      await make.handler({
+        file: '.',
+        files: [],
+        announceList: ['http://a.com'],
+        yes: true,
+        dir: '/tmp/other',
+      });
+      mockHasher.emit('end');
+
+      assert.equal(makeWriteStub.secondCall.args[0], 'other.torrent.tmp');
+      assert.equal(makeWriteStub.secondCall.args[2], '/tmp/other');
+      assert.deepEqual(makeWriteStub.secondCall.args[3], ['.']);
+
+      for (const l of process
+        .listeners('SIGINT')
+        .filter((x) => !initialSigintListeners.includes(x))) {
+        process.removeListener('SIGINT', l);
+      }
+      for (const l of process
+        .listeners('SIGTSTP')
+        .filter((x) => !initialSigtstpListeners.includes(x))) {
+        process.removeListener('SIGTSTP', l);
+      }
+    });
+
     it('executes interval callback with fake timers', async () => {
       const clock = sandbox.useFakeTimers();
       sandbox.stub(process.stdout, 'write');

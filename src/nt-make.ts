@@ -100,18 +100,32 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
     return ann;
   })();
 
-  let output = argv.output || argv.name || argv.file;
+  const rawFiles = [argv.file].concat(argv.files);
+  const baseDir = path.resolve(argv.dir);
+  const resolvedFiles = rawFiles.map((f) => path.resolve(baseDir, f));
+  const outsideBase = resolvedFiles.some((f) =>
+    path.relative(baseDir, f).startsWith('..'),
+  );
+
+  let dir = baseDir;
+  if (outsideBase) {
+    let common = path.dirname(resolvedFiles[0]);
+    for (let i = 1; i < resolvedFiles.length; i++) {
+      const parent = path.dirname(resolvedFiles[i]);
+      while (path.relative(common, parent).startsWith('..')) {
+        common = path.dirname(common);
+      }
+    }
+    dir = common;
+  }
+  const files = resolvedFiles.map((f) => path.relative(dir, f) || '.');
+
+  let output = argv.output || argv.name || path.basename(resolvedFiles[0]);
   if (path.extname(output) !== '.torrent') output += '.torrent';
   if (!argv.yes && !(await confirmOverwrite(output))) return;
 
   const tmpOutput = `${output}.tmp`;
-  const hasher = nt.makeWrite(
-    tmpOutput,
-    announce,
-    argv.dir,
-    [argv.file].concat(argv.files),
-    argv,
-  );
+  const hasher = nt.makeWrite(tmpOutput, announce, dir, files, argv);
   let infohash: string | undefined;
 
   nt.read(hasher, (err, torrent) => {
@@ -121,7 +135,7 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
 
   console.time('Time taken');
 
-  const progress = createProgress(hasher, argv.dir, { bars: argv.bars });
+  const progress = createProgress(hasher, dir, { bars: argv.bars });
 
   hasher.on('error', (err: Error) => {
     progress.stop();
