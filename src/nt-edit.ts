@@ -8,7 +8,7 @@ import logerr = require('./logerr');
 import nt = require('nt');
 
 export const command = 'edit <torrent>';
-export const describe = "Edit a torrent'ts metainfo, can't change its files";
+export const describe = "Edit a torrent's metainfo, can't change its files";
 export const builder = {
   announce: {
     alias: 'a',
@@ -39,7 +39,7 @@ export const builder = {
   },
   output: {
     alias: 'o',
-    describe: 'Outfile file',
+    describe: 'Output file',
     defaultDescription: 'torrent name',
     default: '',
     normalize: true,

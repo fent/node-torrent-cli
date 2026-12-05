@@ -44,7 +44,7 @@ export const builder = {
   },
   output: {
     alias: 'o',
-    describe: 'Outfile file',
+    describe: 'Output file',
     defaultDescription: 'torrent name',
     normalize: true,
   },

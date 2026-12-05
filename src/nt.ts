@@ -100,4 +100,8 @@ yargs
     },
   )
   .demandCommand()
+  .option('version', {
+    describe: 'Show version number',
+    global: false,
+  })
   .help().argv;
