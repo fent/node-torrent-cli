@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import chalk from 'chalk';
+import ss from 'streamspeed';
 
 import nt = require('nt');
 
@@ -154,6 +155,7 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
       if (err) logerr(err);
       console.log(`\nFile written to ${chalk.bold(output)}`);
       console.log('Info hash:', chalk.bold(infohash));
+      console.log('Total size:', chalk.bold(ss.toHuman(hasher.totalSize || 0)));
       console.log(
         'Time taken:',
         chalk.bold(`${((Date.now() - startTime) / 1000).toFixed(2)}s`),

@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import ss from 'streamspeed';
 
 import logerr = require('./logerr');
 import createProgress = require('./progress-bar');
@@ -145,6 +146,7 @@ export const handler = (argv: HashCheckArgv): void => {
           }
         }
       }
+      console.log('Total size:', chalk.bold(ss.toHuman(hasher.totalSize || 0)));
       console.log(
         'Time taken:',
         chalk.bold(`${((Date.now() - startTime) / 1000).toFixed(2)}s`),
