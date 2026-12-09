@@ -20,6 +20,18 @@ const stubRead = (
   }) as never);
 };
 
+const muteOutput = (sandbox: sinon.SinonSandbox) => {
+  const stubs = [
+    sandbox.stub(process.stdout, 'write'),
+    sandbox.stub(process.stderr, 'write'),
+    sandbox.stub(console, 'log'),
+    sandbox.stub(console, 'error'),
+  ];
+  return () => {
+    for (const s of stubs) s.restore();
+  };
+};
+
 describe('signals and handler edge cases', () => {
   let sandbox: sinon.SinonSandbox;
 
@@ -40,7 +52,7 @@ describe('signals and handler edge cases', () => {
       sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
       sandbox.stub(nt, 'read');
       const exitStub = sandbox.stub(process, 'exit');
-      const stdoutStub = sandbox.stub(process.stdout, 'write');
+      const unmute = muteOutput(sandbox);
 
       const initialSigintListeners = process.listeners('SIGINT');
       const initialSigtstpListeners = process.listeners('SIGTSTP');
@@ -73,7 +85,7 @@ describe('signals and handler edge cases', () => {
       await new Promise((r) => setTimeout(r, 50));
       assert.ok(exitStub.calledWith(1));
       assert.ok(!fs.existsSync(tmpFile));
-      stdoutStub.restore();
+      unmute();
       for (const l of newSigint) process.removeListener('SIGINT', l);
       for (const l of newSigtstp) process.removeListener('SIGTSTP', l);
     });
@@ -86,7 +98,7 @@ describe('signals and handler edge cases', () => {
       sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
       sandbox.stub(nt, 'read');
       const exitStub = sandbox.stub(process, 'exit');
-      const stdoutStub = sandbox.stub(process.stdout, 'write');
+      const unmute = muteOutput(sandbox);
       sandbox
         .stub(fs, 'unlink')
         .callsFake((_p, cb) => cb(new Error('unlink err')));
@@ -112,7 +124,7 @@ describe('signals and handler edge cases', () => {
       newSigint[0]('SIGINT');
       await new Promise((r) => setTimeout(r, 50));
       assert.ok(exitStub.calledWith(1));
-      stdoutStub.restore();
+      unmute();
 
       for (const l of newSigint) process.removeListener('SIGINT', l);
       for (const l of newSigtstp) process.removeListener('SIGTSTP', l);
@@ -127,7 +139,7 @@ describe('signals and handler edge cases', () => {
         cb(new Error('rename err'));
       });
       sandbox.stub(process, 'exit');
-      sandbox.stub(process.stderr, 'write');
+      const unmute = muteOutput(sandbox);
 
       const initialSigintListeners = process.listeners('SIGINT');
       const initialSigtstpListeners = process.listeners('SIGTSTP');
@@ -143,6 +155,7 @@ describe('signals and handler edge cases', () => {
       mockHasher.emit('error', new Error('hash err'));
       mockHasher.emit('end');
       await new Promise((r) => setTimeout(r, 50));
+      unmute();
 
       const newSigint = process
         .listeners('SIGINT')
@@ -160,6 +173,7 @@ describe('signals and handler edge cases', () => {
       sandbox.stub(nt, 'read');
       sandbox.stub(process, 'exit');
       sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => cb(null));
+      const unmute = muteOutput(sandbox);
 
       const initialSigintListeners = process.listeners('SIGINT');
       const initialSigtstpListeners = process.listeners('SIGTSTP');
@@ -174,6 +188,7 @@ describe('signals and handler edge cases', () => {
       mockHasher.emit('error', new Error('hash err'));
       mockHasher.emit('end');
       await new Promise((r) => setTimeout(r, 50));
+      unmute();
 
       const newSigint = process
         .listeners('SIGINT')
@@ -191,7 +206,7 @@ describe('signals and handler edge cases', () => {
         .stub(ntMake, 'makeWrite')
         .returns(mockHasher as never);
       sandbox.stub(nt, 'read');
-      sandbox.stub(process.stdout, 'write');
+      const unmute = muteOutput(sandbox);
       sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => cb(null));
 
       const initialSigintListeners = process.listeners('SIGINT');
@@ -222,6 +237,7 @@ describe('signals and handler edge cases', () => {
       assert.equal(makeWriteStub.secondCall.args[0], 'other.torrent.tmp');
       assert.equal(makeWriteStub.secondCall.args[2], '/tmp/other');
       assert.deepEqual(makeWriteStub.secondCall.args[3], ['.']);
+      unmute();
 
       for (const l of process
         .listeners('SIGINT')
@@ -237,7 +253,7 @@ describe('signals and handler edge cases', () => {
 
     it('executes interval callback with fake timers', async () => {
       const clock = sandbox.useFakeTimers();
-      sandbox.stub(process.stdout, 'write');
+      const unmute = muteOutput(sandbox);
       const mockHasher = new EventEmitter() as nt.Hasher;
       sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
       sandbox.stub(nt, 'read');
@@ -254,6 +270,7 @@ describe('signals and handler edge cases', () => {
       mockHasher.emit('end');
       clock.restore();
       await p;
+      unmute();
     });
   });
 
@@ -268,7 +285,7 @@ describe('signals and handler edge cases', () => {
       };
       stubRead(sandbox, null, mockTorrent);
       const exitStub = sandbox.stub(process, 'exit');
-      const stdoutStub = sandbox.stub(process.stdout, 'write');
+      const unmute = muteOutput(sandbox);
 
       const initialSigintListeners = process.listeners('SIGINT');
       const initialSigtstpListeners = process.listeners('SIGTSTP');
@@ -298,7 +315,7 @@ describe('signals and handler edge cases', () => {
 
       newSigint[0]('SIGINT');
       assert.ok(exitStub.calledWith(1));
-      stdoutStub.restore();
+      unmute();
 
       for (const l of newSigint) process.removeListener('SIGINT', l);
       for (const l of newSigtstp) process.removeListener('SIGTSTP', l);
@@ -306,7 +323,7 @@ describe('signals and handler edge cases', () => {
 
     it('executes interval callback with fake timers', () => {
       const clock = sandbox.useFakeTimers();
-      sandbox.stub(process.stdout, 'write');
+      const unmute = muteOutput(sandbox);
       const mockHasher = new EventEmitter();
       const mockTorrent = {
         hashCheck: sandbox.stub().returns(mockHasher),
@@ -316,17 +333,12 @@ describe('signals and handler edge cases', () => {
       clock.tick(500000);
       mockHasher.emit('end');
       clock.restore();
+      unmute();
     });
 
     it('summarizes >10 mismatches and grouped errors with and without verbose', () => {
       const logs: string[] = [];
       const errs: string[] = [];
-      sandbox.stub(console, 'log').callsFake((...args: unknown[]) => {
-        logs.push(args.join(' '));
-      });
-      sandbox.stub(console, 'error').callsFake((...args: unknown[]) => {
-        errs.push(args.join(' '));
-      });
       const initialSigint = process.listeners('SIGINT');
       const initialSigtstp = process.listeners('SIGTSTP');
 
@@ -336,6 +348,7 @@ describe('signals and handler edge cases', () => {
           hashCheck: sandbox.stub().returns(mockHasher),
         };
         sandbox.restore();
+        sandbox.stub(process.stdout, 'write');
         sandbox.stub(console, 'log').callsFake((...args: unknown[]) => {
           logs.push(args.join(' '));
         });
@@ -361,6 +374,7 @@ describe('signals and handler edge cases', () => {
         mockHasher.emit('error', new Error('EACCES: denied'));
         mockHasher.emit('end');
       }
+      sandbox.restore();
 
       const out = logs.join('\n');
       assert.ok(out.includes('and 2 more (use -v to list)'));
@@ -400,7 +414,7 @@ describe('signals and handler edge cases', () => {
         cb(new Error('rename err'));
       });
       sandbox.stub(process, 'exit');
-      sandbox.stub(process.stderr, 'write');
+      const unmute = muteOutput(sandbox);
 
       await edit.handler({
         torrent: 'test.torrent',
@@ -413,6 +427,7 @@ describe('signals and handler edge cases', () => {
 
       mockWs.emit('close');
       mockWs.emit('error', new Error('stream err'));
+      unmute();
     });
   });
 });

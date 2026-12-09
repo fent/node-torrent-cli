@@ -57,6 +57,7 @@ describe('progress-bar', () => {
     progress.finish();
     progress.stop();
 
+    writeStub.restore();
     assert.equal(writeStub.callCount, 0);
   });
 
@@ -71,10 +72,12 @@ describe('progress-bar', () => {
       configurable: true,
     });
     const chunks: string[] = [];
-    sandbox.stub(process.stdout, 'write').callsFake((chunk: unknown) => {
-      chunks.push(String(chunk));
-      return true;
-    });
+    const writeStub = sandbox
+      .stub(process.stdout, 'write')
+      .callsFake((chunk: unknown) => {
+        chunks.push(String(chunk));
+        return true;
+      });
 
     const baseDir = path.resolve('/tmp/nt-progress-test');
     const tasks: nt.FileTask[] = [
@@ -134,6 +137,7 @@ describe('progress-bar', () => {
     hasher.emit('open', path.join(baseDir, 'file-four.bin'));
 
     progress.finish();
+    writeStub.restore();
     const output = chunks.join('');
     assert.ok(output.includes('Scanning...'));
     assert.ok(output.includes('Hashing'));
@@ -156,10 +160,12 @@ describe('progress-bar', () => {
       configurable: true,
     });
     const chunks: string[] = [];
-    sandbox.stub(process.stdout, 'write').callsFake((chunk: unknown) => {
-      chunks.push(String(chunk));
-      return true;
-    });
+    const writeStub = sandbox
+      .stub(process.stdout, 'write')
+      .callsFake((chunk: unknown) => {
+        chunks.push(String(chunk));
+        return true;
+      });
 
     const hasher = makeMockHasher(
       [{ path: ['a.bin'], length: 0, piece: 0, offset: 0 }],
@@ -184,6 +190,7 @@ describe('progress-bar', () => {
     });
     hasher.emit('progress', 50, 388.62 * 1024 * 1024, 0);
     progress.render();
+    writeStub.restore();
 
     const output = chunks.join('');
     assert.ok(output.includes('Checking'));
