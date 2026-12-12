@@ -1,4 +1,4 @@
-import chalk from 'chalk';
+import { styleText } from 'node:util';
 import ss from 'streamspeed';
 
 import logerr = require('./logerr');
@@ -110,7 +110,7 @@ export const handler = async (argv: HashCheckArgv): Promise<void> => {
     clearInterval(iid);
     progress.finish();
     console.log('\nFinished hash checking torrent');
-    console.log('Matched:', chalk.bold(`${percentMatched}%`));
+    console.log('Matched:', styleText('bold', `${percentMatched}%`));
     if (mismatchedPieces.length > 0) {
       const shown = argv.verbose
         ? mismatchedPieces
@@ -120,7 +120,7 @@ export const handler = async (argv: HashCheckArgv): Promise<void> => {
       const suffix = extra > 0 ? `, and ${extra} more (use -v to list)` : '';
       console.log(
         'Mismatched pieces:',
-        chalk.bold.red(mismatchedPieces.length),
+        styleText(['bold', 'red'], String(mismatchedPieces.length)),
         `(${list}${suffix})`,
       );
     }
@@ -129,26 +129,32 @@ export const handler = async (argv: HashCheckArgv): Promise<void> => {
       (hasher.pieces || 0) - matchedPieces - mismatchedPieces.length,
     );
     if (unchecked > 0) {
-      console.log('Unchecked pieces:', chalk.bold.yellow(unchecked));
+      console.log(
+        'Unchecked pieces:',
+        styleText(['bold', 'yellow'], String(unchecked)),
+      );
     }
     if (errors.length > 0) {
       const summary = summarizeErrors(errors);
       const hint = argv.verbose ? '' : ' (use -v to list)';
       console.log(
         'Errors:',
-        chalk.bold.red(errors.length),
+        styleText(['bold', 'red'], String(errors.length)),
         `(${summary})${hint}`,
       );
       if (argv.verbose) {
         for (const e of errors) {
-          console.error(chalk.red(`  ${e.message}`));
+          console.error(styleText('red', `  ${e.message}`));
         }
       }
     }
-    console.log('Total size:', chalk.bold(ss.toHuman(hasher.totalSize || 0)));
+    console.log(
+      'Total size:',
+      styleText('bold', ss.toHuman(hasher.totalSize || 0)),
+    );
     console.log(
       'Time taken:',
-      chalk.bold(`${((Date.now() - startTime) / 1000).toFixed(2)}s`),
+      styleText('bold', `${((Date.now() - startTime) / 1000).toFixed(2)}s`),
     );
   });
 

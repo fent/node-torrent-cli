@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import chalk from 'chalk';
+import { styleText } from 'node:util';
 
 import confirmOverwrite = require('./confirm-overwrite');
 import logerr = require('./logerr');
@@ -115,6 +115,6 @@ export const handler = async (argv: EditArgv): Promise<void> => {
   ws.on('close', async () => {
     await fs.promises.rename(tmpOutput, output).catch(logerr);
 
-    console.log(`File written to ${chalk.bold(output)}`);
+    console.log(`File written to ${styleText('bold', output)}`);
   });
 };

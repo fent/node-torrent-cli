@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import chalk from 'chalk';
+import { styleText } from 'node:util';
 import ss from 'streamspeed';
 
 import nt = require('nt');
@@ -158,11 +158,14 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
   clearInterval(iid);
   progress.finish();
   await fs.promises.rename(tmpOutput, output).catch(logerr);
-  console.log(`\nFile written to ${chalk.bold(output)}`);
-  console.log('Info hash:', chalk.bold(torrent.infoHash()));
-  console.log('Total size:', chalk.bold(ss.toHuman(hasher.totalSize || 0)));
+  console.log(`\nFile written to ${styleText('bold', output)}`);
+  console.log('Info hash:', styleText('bold', torrent.infoHash()));
+  console.log(
+    'Total size:',
+    styleText('bold', ss.toHuman(hasher.totalSize || 0)),
+  );
   console.log(
     'Time taken:',
-    chalk.bold(`${((Date.now() - startTime) / 1000).toFixed(2)}s`),
+    styleText('bold', `${((Date.now() - startTime) / 1000).toFixed(2)}s`),
   );
 };

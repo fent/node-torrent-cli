@@ -1,6 +1,5 @@
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
-import chalk from 'chalk';
+import { stripVTControlCharacters, styleText } from 'node:util';
 import ss from 'streamspeed';
 
 import type nt = require('nt');
@@ -168,7 +167,7 @@ const createProgress = (
       lines.push(scanLine());
     }
     const totalBar = hasMatchError
-      ? chalk.bold.red(renderBar(overallPercent / 100))
+      ? styleText(['bold', 'red'], renderBar(overallPercent / 100))
       : renderBar(overallPercent / 100);
     const speedStr = ss.toHuman(currentSpeed, { timeUnit: 's' });
     const header = truncate(
