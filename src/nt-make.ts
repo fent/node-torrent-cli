@@ -129,52 +129,40 @@ export const handler = async (argv: MakeArgv): Promise<void> => {
     ...argv,
     announceList,
   });
-  let infohash: string | undefined;
-
-  nt.read(hasher, (err, torrent) => {
-    if (err) logerr(err);
-    infohash = torrent?.infoHash();
-  });
 
   const startTime = Date.now();
-
   const progress = createProgress(hasher, dir, { bars: argv.bars });
-
-  hasher.on('error', (err: Error) => {
-    progress.stop();
-    logerr(err);
-  });
 
   // Prevent node from exiting.
   const iid = setInterval(() => {}, 500000);
 
-  hasher.on('end', () => {
-    clearInterval(iid);
-    progress.finish();
-    fs.rename(tmpOutput, output, (err) => {
-      if (err) logerr(err);
-      console.log(`\nFile written to ${chalk.bold(output)}`);
-      console.log('Info hash:', chalk.bold(infohash));
-      console.log('Total size:', chalk.bold(ss.toHuman(hasher.totalSize || 0)));
-      console.log(
-        'Time taken:',
-        chalk.bold(`${((Date.now() - startTime) / 1000).toFixed(2)}s`),
-      );
-    });
-  });
-
   // Clean up on forced exit.
-  process.on('SIGINT', () => {
+  process.on('SIGINT', async () => {
     clearInterval(iid);
     progress.stop();
-    fs.unlink(tmpOutput, (err) => {
-      if (err) logerr(err);
-      process.stdout.write('\n');
-      process.exit(1);
-    });
+    await fs.promises.unlink(tmpOutput).catch(logerr);
+    process.stdout.write('\n');
+    process.exit(1);
   });
 
   process.on('SIGTSTP', () => {
     hasher.toggle();
   });
+
+  const torrent = await hasher.catch((err) => {
+    clearInterval(iid);
+    progress.stop();
+    return logerr(err as Error);
+  });
+
+  clearInterval(iid);
+  progress.finish();
+  await fs.promises.rename(tmpOutput, output).catch(logerr);
+  console.log(`\nFile written to ${chalk.bold(output)}`);
+  console.log('Info hash:', chalk.bold(torrent.infoHash()));
+  console.log('Total size:', chalk.bold(ss.toHuman(hasher.totalSize || 0)));
+  console.log(
+    'Time taken:',
+    chalk.bold(`${((Date.now() - startTime) / 1000).toFixed(2)}s`),
+  );
 };

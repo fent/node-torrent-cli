@@ -69,99 +69,97 @@ const summarizeErrors = (errors: Error[]): string => {
   return parts.join(', ');
 };
 
-export const handler = (argv: HashCheckArgv): void => {
-  nt.read(argv.torrent, (err, torrent) => {
-    if (err) logerr(err);
+export const handler = async (argv: HashCheckArgv): Promise<void> => {
+  const torrent = await nt.read(argv.torrent).catch(logerr);
 
-    const hasher = (torrent as nt.Torrent).hashCheck(argv.dir, argv);
-    const startTime = Date.now();
-    let percentMatched = 0;
-    let matchedPieces = 0;
-    const mismatchedPieces: number[] = [];
-    const errors: Error[] = [];
+  const hasher = torrent.hashCheck(argv.dir, argv);
+  const startTime = Date.now();
+  let percentMatched = 0;
+  let matchedPieces = 0;
+  const mismatchedPieces: number[] = [];
+  const errors: Error[] = [];
 
-    const progress = createProgress(hasher, argv.dir, {
-      bars: argv.bars,
-      mode: 'hashcheck',
-    });
+  const progress = createProgress(hasher, argv.dir, {
+    bars: argv.bars,
+    mode: 'hashcheck',
+  });
 
-    hasher.on('match', (_index: number, _hash: Buffer, percent: number) => {
-      percentMatched = percent;
-      matchedPieces++;
-    });
+  hasher.on('match', (_index: number, _hash: Buffer, percent: number) => {
+    percentMatched = percent;
+    matchedPieces++;
+  });
 
-    hasher.on('matcherror', (index: number) => {
-      mismatchedPieces.push(index);
-    });
+  hasher.on('matcherror', (index: number) => {
+    mismatchedPieces.push(index);
+  });
 
-    hasher.on('error', (hashErr: Error) => {
-      if (argv.continue) {
-        errors.push(hashErr);
-        progress.markError();
-        return;
-      }
-      progress.stop();
-      logerr(hashErr);
-    });
+  hasher.on('error', (hashErr: Error) => {
+    if (argv.continue) {
+      errors.push(hashErr);
+      progress.markError();
+      return;
+    }
+    progress.stop();
+    logerr(hashErr);
+  });
 
-    // Prevent node from exiting.
-    const iid = setInterval(() => {}, 500000);
+  // Prevent node from exiting.
+  const iid = setInterval(() => {}, 500000);
 
-    hasher.on('end', () => {
-      clearInterval(iid);
-      progress.finish();
-      console.log('\nFinished hash checking torrent');
-      console.log('Matched:', chalk.bold(`${percentMatched}%`));
-      if (mismatchedPieces.length > 0) {
-        const shown = argv.verbose
-          ? mismatchedPieces
-          : mismatchedPieces.slice(0, MAX_MISMATCHES_SHOWN);
-        const extra = mismatchedPieces.length - shown.length;
-        const list = shown.map((i) => `#${i}`).join(', ');
-        const suffix = extra > 0 ? `, and ${extra} more (use -v to list)` : '';
-        console.log(
-          'Mismatched pieces:',
-          chalk.bold.red(mismatchedPieces.length),
-          `(${list}${suffix})`,
-        );
-      }
-      const unchecked = Math.max(
-        0,
-        (hasher.pieces || 0) - matchedPieces - mismatchedPieces.length,
+  hasher.on('end', () => {
+    clearInterval(iid);
+    progress.finish();
+    console.log('\nFinished hash checking torrent');
+    console.log('Matched:', chalk.bold(`${percentMatched}%`));
+    if (mismatchedPieces.length > 0) {
+      const shown = argv.verbose
+        ? mismatchedPieces
+        : mismatchedPieces.slice(0, MAX_MISMATCHES_SHOWN);
+      const extra = mismatchedPieces.length - shown.length;
+      const list = shown.map((i) => `#${i}`).join(', ');
+      const suffix = extra > 0 ? `, and ${extra} more (use -v to list)` : '';
+      console.log(
+        'Mismatched pieces:',
+        chalk.bold.red(mismatchedPieces.length),
+        `(${list}${suffix})`,
       );
-      if (unchecked > 0) {
-        console.log('Unchecked pieces:', chalk.bold.yellow(unchecked));
-      }
-      if (errors.length > 0) {
-        const summary = summarizeErrors(errors);
-        const hint = argv.verbose ? '' : ' (use -v to list)';
-        console.log(
-          'Errors:',
-          chalk.bold.red(errors.length),
-          `(${summary})${hint}`,
-        );
-        if (argv.verbose) {
-          for (const e of errors) {
-            console.error(chalk.red(`  ${e.message}`));
-          }
+    }
+    const unchecked = Math.max(
+      0,
+      (hasher.pieces || 0) - matchedPieces - mismatchedPieces.length,
+    );
+    if (unchecked > 0) {
+      console.log('Unchecked pieces:', chalk.bold.yellow(unchecked));
+    }
+    if (errors.length > 0) {
+      const summary = summarizeErrors(errors);
+      const hint = argv.verbose ? '' : ' (use -v to list)';
+      console.log(
+        'Errors:',
+        chalk.bold.red(errors.length),
+        `(${summary})${hint}`,
+      );
+      if (argv.verbose) {
+        for (const e of errors) {
+          console.error(chalk.red(`  ${e.message}`));
         }
       }
-      console.log('Total size:', chalk.bold(ss.toHuman(hasher.totalSize || 0)));
-      console.log(
-        'Time taken:',
-        chalk.bold(`${((Date.now() - startTime) / 1000).toFixed(2)}s`),
-      );
-    });
+    }
+    console.log('Total size:', chalk.bold(ss.toHuman(hasher.totalSize || 0)));
+    console.log(
+      'Time taken:',
+      chalk.bold(`${((Date.now() - startTime) / 1000).toFixed(2)}s`),
+    );
+  });
 
-    process.on('SIGINT', () => {
-      clearInterval(iid);
-      progress.stop();
-      process.stdout.write('\n');
-      process.exit(1);
-    });
+  process.on('SIGINT', () => {
+    clearInterval(iid);
+    progress.stop();
+    process.stdout.write('\n');
+    process.exit(1);
+  });
 
-    process.on('SIGTSTP', () => {
-      hasher.toggle();
-    });
+  process.on('SIGTSTP', () => {
+    hasher.toggle();
   });
 };

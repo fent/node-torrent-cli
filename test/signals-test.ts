@@ -15,9 +15,26 @@ const stubRead = (
   err: Error | null,
   torrent: unknown,
 ) => {
-  sandbox.stub(nt, 'read').callsFake(((_file: unknown, cb: nt.ReadCallback) => {
-    cb(err, torrent as nt.Torrent);
-  }) as never);
+  sandbox
+    .stub(nt, 'read')
+    .returns((err ? Promise.reject(err) : Promise.resolve(torrent)) as never);
+};
+
+const createMockHasher = (sandbox: sinon.SinonSandbox) => {
+  let resolve!: (t: nt.Torrent) => void;
+  let reject!: (e: Error) => void;
+  const promise = new Promise<nt.Torrent>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return Object.assign(new EventEmitter(), {
+    toggle: sandbox.spy(),
+    // biome-ignore lint/suspicious/noThenProperty: mock Hasher implements PromiseLike
+    then: promise.then.bind(promise),
+    catch: promise.catch.bind(promise),
+    resolve,
+    reject,
+  });
 };
 
 const muteOutput = (sandbox: sinon.SinonSandbox) => {
@@ -45,12 +62,8 @@ describe('signals and handler edge cases', () => {
 
   describe('nt-make', () => {
     it('handles SIGTSTP and SIGINT', async () => {
-      const mockHasher = new EventEmitter() as EventEmitter & {
-        toggle: sinon.SinonSpy;
-      };
-      mockHasher.toggle = sandbox.spy();
+      const mockHasher = createMockHasher(sandbox);
       sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
-      sandbox.stub(nt, 'read');
       const exitStub = sandbox.stub(process, 'exit');
       const unmute = muteOutput(sandbox);
 
@@ -60,13 +73,14 @@ describe('signals and handler edge cases', () => {
       const tmpFile = 'test-sig.torrent.tmp';
       fs.writeFileSync(tmpFile, 'tmp content');
 
-      await make.handler({
+      void make.handler({
         file: 'test-sig',
         files: [],
         announceList: ['http://a.com', 'http://b.com'],
         yes: true,
         dir: '.',
       });
+      await new Promise((r) => setTimeout(r, 10));
 
       const newSigint = process
         .listeners('SIGINT')
@@ -91,28 +105,23 @@ describe('signals and handler edge cases', () => {
     });
 
     it('handles SIGINT when unlink errors', async () => {
-      const mockHasher = new EventEmitter() as EventEmitter & {
-        toggle: sinon.SinonSpy;
-      };
-      mockHasher.toggle = sandbox.spy();
+      const mockHasher = createMockHasher(sandbox);
       sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
-      sandbox.stub(nt, 'read');
       const exitStub = sandbox.stub(process, 'exit');
       const unmute = muteOutput(sandbox);
-      sandbox
-        .stub(fs, 'unlink')
-        .callsFake((_p, cb) => cb(new Error('unlink err')));
+      sandbox.stub(fs.promises, 'unlink').rejects(new Error('unlink err'));
 
       const initialSigintListeners = process.listeners('SIGINT');
       const initialSigtstpListeners = process.listeners('SIGTSTP');
 
-      await make.handler({
+      void make.handler({
         file: 'test-err',
         files: [],
         announceList: ['http://a.com'],
         yes: true,
         dir: '.',
       });
+      await new Promise((r) => setTimeout(r, 10));
 
       const newSigint = process
         .listeners('SIGINT')
@@ -130,20 +139,37 @@ describe('signals and handler edge cases', () => {
       for (const l of newSigtstp) process.removeListener('SIGTSTP', l);
     });
 
-    it('handles nt.read error and hasher end rename error', async () => {
-      const mockHasher = new EventEmitter() as nt.Hasher;
-      const mockTorrent = { infoHash: () => 'hash123' };
-      sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
-      stubRead(sandbox, new Error('read err'), mockTorrent);
-      sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => {
-        cb(new Error('rename err'));
-      });
-      sandbox.stub(process, 'exit');
+    it('handles hasher error and rename error', async () => {
+      const mockTorrent = {
+        infoHash: () => 'hash123',
+      } as unknown as nt.Torrent;
+      const errHasher = createMockHasher(sandbox);
+      const okHasher = createMockHasher(sandbox);
+      const makeWriteStub = sandbox.stub(ntMake, 'makeWrite');
+      makeWriteStub.onFirstCall().returns(errHasher as never);
+      makeWriteStub.onSecondCall().returns(okHasher as never);
+      sandbox.stub(fs.promises, 'rename').rejects(new Error('rename err'));
+      const exitStub = sandbox.stub(process, 'exit');
+      exitStub.onFirstCall().throws(new Error('exit'));
       const unmute = muteOutput(sandbox);
 
       const initialSigintListeners = process.listeners('SIGINT');
       const initialSigtstpListeners = process.listeners('SIGTSTP');
 
+      errHasher.reject(new Error('hash err'));
+      await assert.rejects(
+        () =>
+          make.handler({
+            file: 'test-hash-err',
+            files: [],
+            announceList: ['http://a.com'],
+            yes: true,
+            dir: '.',
+          }),
+        /exit/,
+      );
+
+      okHasher.resolve(mockTorrent);
       await make.handler({
         file: 'test-rename-err',
         files: [],
@@ -151,67 +177,63 @@ describe('signals and handler edge cases', () => {
         yes: true,
         dir: '.',
       });
-
-      mockHasher.emit('error', new Error('hash err'));
-      mockHasher.emit('end');
-      await new Promise((r) => setTimeout(r, 50));
       unmute();
 
-      const newSigint = process
+      for (const l of process
         .listeners('SIGINT')
-        .filter((l) => !initialSigintListeners.includes(l));
-      const newSigtstp = process
+        .filter((x) => !initialSigintListeners.includes(x))) {
+        process.removeListener('SIGINT', l);
+      }
+      for (const l of process
         .listeners('SIGTSTP')
-        .filter((l) => !initialSigtstpListeners.includes(l));
-      for (const l of newSigint) process.removeListener('SIGINT', l);
-      for (const l of newSigtstp) process.removeListener('SIGTSTP', l);
+        .filter((x) => !initialSigtstpListeners.includes(x))) {
+        process.removeListener('SIGTSTP', l);
+      }
     });
 
     it('returns null announce when announceList is not provided', async () => {
-      const mockHasher = new EventEmitter() as nt.Hasher;
+      const mockHasher = createMockHasher(sandbox);
       sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
-      sandbox.stub(nt, 'read');
-      sandbox.stub(process, 'exit');
-      sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => cb(null));
+      sandbox.stub(fs.promises, 'rename').resolves();
       const unmute = muteOutput(sandbox);
 
       const initialSigintListeners = process.listeners('SIGINT');
       const initialSigtstpListeners = process.listeners('SIGTSTP');
 
+      mockHasher.resolve({ infoHash: () => 'abc' } as unknown as nt.Torrent);
       await make.handler({
         file: 'test-no-announce',
         files: [],
         yes: true,
         dir: '.',
       });
-
-      mockHasher.emit('error', new Error('hash err'));
-      mockHasher.emit('end');
-      await new Promise((r) => setTimeout(r, 50));
       unmute();
 
-      const newSigint = process
+      for (const l of process
         .listeners('SIGINT')
-        .filter((l) => !initialSigintListeners.includes(l));
-      const newSigtstp = process
+        .filter((x) => !initialSigintListeners.includes(x))) {
+        process.removeListener('SIGINT', l);
+      }
+      for (const l of process
         .listeners('SIGTSTP')
-        .filter((l) => !initialSigtstpListeners.includes(l));
-      for (const l of newSigint) process.removeListener('SIGINT', l);
-      for (const l of newSigtstp) process.removeListener('SIGTSTP', l);
+        .filter((x) => !initialSigtstpListeners.includes(x))) {
+        process.removeListener('SIGTSTP', l);
+      }
     });
 
     it('resolves common root dir for paths outside argv.dir and handles "."', async () => {
-      const mockHasher = new EventEmitter() as nt.Hasher;
-      const makeWriteStub = sandbox
-        .stub(ntMake, 'makeWrite')
-        .returns(mockHasher as never);
-      sandbox.stub(nt, 'read');
+      const mockHasher1 = createMockHasher(sandbox);
+      const mockHasher2 = createMockHasher(sandbox);
+      const makeWriteStub = sandbox.stub(ntMake, 'makeWrite');
+      makeWriteStub.onFirstCall().returns(mockHasher1 as never);
+      makeWriteStub.onSecondCall().returns(mockHasher2 as never);
       const unmute = muteOutput(sandbox);
-      sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => cb(null));
+      sandbox.stub(fs.promises, 'rename').resolves();
 
       const initialSigintListeners = process.listeners('SIGINT');
       const initialSigtstpListeners = process.listeners('SIGTSTP');
 
+      mockHasher1.resolve({ infoHash: () => 'h1' } as unknown as nt.Torrent);
       await make.handler({
         file: '/tmp/a/one',
         files: ['/tmp/b/two'],
@@ -219,12 +241,12 @@ describe('signals and handler edge cases', () => {
         yes: true,
         dir: '/tmp/other',
       });
-      mockHasher.emit('end');
 
       assert.equal(makeWriteStub.firstCall.args[0], 'one.torrent.tmp');
       assert.equal(makeWriteStub.firstCall.args[2], '/tmp');
       assert.deepEqual(makeWriteStub.firstCall.args[3], ['a/one', 'b/two']);
 
+      mockHasher2.resolve({ infoHash: () => 'h2' } as unknown as nt.Torrent);
       await make.handler({
         file: '.',
         files: [],
@@ -232,7 +254,6 @@ describe('signals and handler edge cases', () => {
         yes: true,
         dir: '/tmp/other',
       });
-      mockHasher.emit('end');
 
       assert.equal(makeWriteStub.secondCall.args[0], 'other.torrent.tmp');
       assert.equal(makeWriteStub.secondCall.args[2], '/tmp/other');
@@ -254,11 +275,9 @@ describe('signals and handler edge cases', () => {
     it('executes interval callback with fake timers', async () => {
       const clock = sandbox.useFakeTimers();
       const unmute = muteOutput(sandbox);
-      const mockHasher = new EventEmitter() as nt.Hasher;
+      const mockHasher = createMockHasher(sandbox);
       sandbox.stub(ntMake, 'makeWrite').returns(mockHasher as never);
-      sandbox.stub(nt, 'read');
-      sandbox.stub(process, 'exit');
-      sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => cb(null));
+      sandbox.stub(fs.promises, 'rename').resolves();
 
       const p = make.handler({
         file: 'fake-timer',
@@ -267,7 +286,7 @@ describe('signals and handler edge cases', () => {
         dir: '.',
       });
       clock.tick(500000);
-      mockHasher.emit('end');
+      mockHasher.resolve({ infoHash: () => 'h' } as unknown as nt.Torrent);
       clock.restore();
       await p;
       unmute();
@@ -275,7 +294,7 @@ describe('signals and handler edge cases', () => {
   });
 
   describe('nt-hashcheck', () => {
-    it('handles SIGTSTP and SIGINT', () => {
+    it('handles SIGTSTP and SIGINT', async () => {
       const mockHasher = new EventEmitter() as EventEmitter & {
         toggle: sinon.SinonSpy;
       };
@@ -290,7 +309,7 @@ describe('signals and handler edge cases', () => {
       const initialSigintListeners = process.listeners('SIGINT');
       const initialSigtstpListeners = process.listeners('SIGTSTP');
 
-      hashcheck.handler({
+      await hashcheck.handler({
         torrent: 'test.torrent',
         dir: '.',
       });
@@ -321,7 +340,7 @@ describe('signals and handler edge cases', () => {
       for (const l of newSigtstp) process.removeListener('SIGTSTP', l);
     });
 
-    it('executes interval callback with fake timers', () => {
+    it('executes interval callback with fake timers', async () => {
       const clock = sandbox.useFakeTimers();
       const unmute = muteOutput(sandbox);
       const mockHasher = new EventEmitter();
@@ -329,14 +348,14 @@ describe('signals and handler edge cases', () => {
         hashCheck: sandbox.stub().returns(mockHasher),
       };
       stubRead(sandbox, null, mockTorrent);
-      hashcheck.handler({ torrent: 'test.torrent', dir: '.' });
+      await hashcheck.handler({ torrent: 'test.torrent', dir: '.' });
       clock.tick(500000);
       mockHasher.emit('end');
       clock.restore();
       unmute();
     });
 
-    it('summarizes >10 mismatches and grouped errors with and without verbose', () => {
+    it('summarizes >10 mismatches and grouped errors with and without verbose', async () => {
       const logs: string[] = [];
       const errs: string[] = [];
       const initialSigint = process.listeners('SIGINT');
@@ -357,7 +376,7 @@ describe('signals and handler edge cases', () => {
         });
         stubRead(sandbox, null, mockTorrent);
 
-        hashcheck.handler({
+        await hashcheck.handler({
           torrent: 'test.torrent',
           dir: '.',
           continue: true,
@@ -410,9 +429,7 @@ describe('signals and handler edge cases', () => {
         createWriteStream: sandbox.stub().returns(mockWs),
       };
       stubRead(sandbox, null, mockTorrent);
-      sandbox.stub(fs, 'rename').callsFake((_src, _dest, cb) => {
-        cb(new Error('rename err'));
-      });
+      sandbox.stub(fs.promises, 'rename').rejects(new Error('rename err'));
       sandbox.stub(process, 'exit');
       const unmute = muteOutput(sandbox);
 
@@ -426,6 +443,7 @@ describe('signals and handler edge cases', () => {
       });
 
       mockWs.emit('close');
+      await new Promise((r) => setTimeout(r, 10));
       mockWs.emit('error', new Error('stream err'));
       unmute();
     });

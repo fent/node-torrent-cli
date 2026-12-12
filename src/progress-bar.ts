@@ -50,7 +50,7 @@ const fitLine = (line: string): string => {
  * Renders parallel file hashing progress bars for a Hasher instance.
  */
 const createProgress = (
-  hasher: nt.Hasher,
+  hasher: nt.Hasher<unknown>,
   dir: string,
   options: ProgressOptions = {},
 ): ProgressDisplay => {

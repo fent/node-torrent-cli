@@ -20,17 +20,12 @@ yargs
     (yargsInstance) => {
       const get =
         (cb: (torrent: nt.Torrent) => unknown) =>
-        (argv: Record<string, unknown>) => {
-          const torrentPath = argv.torrent as string;
-          nt.read(torrentPath, (err, torrent) => {
-            if (err) logerr(err);
-            const results = cb(torrent as nt.Torrent);
-            if (results) {
-              console.log(
-                Array.isArray(results) ? results.join('\n') : results,
-              );
-            }
-          });
+        async (argv: Record<string, unknown>) => {
+          const torrent = await nt.read(argv.torrent as string).catch(logerr);
+          const results = cb(torrent);
+          if (results) {
+            console.log(Array.isArray(results) ? results.join('\n') : results);
+          }
         };
       return yargsInstance
         .command(

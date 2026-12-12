@@ -69,57 +69,52 @@ export const handler = async (argv: EditArgv): Promise<void> => {
   const tmpOutput = `${output}.tmp`;
   if (!argv.yes && !(await confirmOverwrite(output))) return;
 
-  nt.read(argv.torrent, (err, torrent) => {
-    if (err) logerr(err);
+  const torrent = await nt.read(argv.torrent).catch(logerr);
 
-    // Edit torrent object.
-    const t = torrent as nt.Torrent;
-    const metadata = t.metadata;
+  // Edit torrent object.
+  const metadata = torrent.metadata;
 
-    if (argv.announce) {
-      metadata.announce = argv.announce;
+  if (argv.announce) {
+    metadata.announce = argv.announce;
+  }
+
+  if (argv.announceList) {
+    metadata['announce-list'] = argv.announceList.map((url) => [url]);
+  }
+
+  if (argv.comment) {
+    metadata.comment = argv.comment;
+  }
+
+  if (argv.name && metadata.info.files?.length) {
+    metadata.info.name = argv.name;
+  }
+
+  if (argv.private) {
+    if (metadata.info.private) {
+      delete metadata.info.private;
+    } else {
+      metadata.info.private = 1;
     }
+  }
 
-    if (argv.announceList) {
-      metadata['announce-list'] = argv.announceList.map((url) => [url]);
-    }
-
-    if (argv.comment) {
-      metadata.comment = argv.comment;
-    }
-
-    if (argv.name && metadata.info.files?.length) {
-      metadata.info.name = argv.name;
-    }
-
-    if (argv.private) {
-      if (metadata.info.private) {
-        delete metadata.info.private;
-      } else {
-        metadata.info.private = 1;
+  // Add additional `moreInfo` to `info`.
+  if (argv.moreInfo) {
+    for (const [moreKey, value] of Object.entries(argv.moreInfo)) {
+      // Only add `moreInfo` if it doesn't overwrite `info`.
+      if (!Object.hasOwn(metadata.info, moreKey)) {
+        metadata.info[moreKey] = value;
       }
     }
+  }
 
-    // Add additional `moreInfo` to `info`.
-    if (argv.moreInfo) {
-      for (const [moreKey, value] of Object.entries(argv.moreInfo)) {
-        // Only add `moreInfo` if it doesn't overwrite `info`.
-        if (!Object.hasOwn(metadata.info, moreKey)) {
-          metadata.info[moreKey] = value;
-        }
-      }
-    }
+  // Write new torrent file.
+  const ws = torrent.createWriteStream(tmpOutput);
 
-    // Write new torrent file.
-    const ws = t.createWriteStream(tmpOutput);
+  ws.on('error', logerr);
+  ws.on('close', async () => {
+    await fs.promises.rename(tmpOutput, output).catch(logerr);
 
-    ws.on('error', logerr);
-    ws.on('close', () => {
-      fs.rename(tmpOutput, output, (err) => {
-        if (err) logerr(err);
-
-        console.log(`File written to ${chalk.bold(output)}`);
-      });
-    });
+    console.log(`File written to ${chalk.bold(output)}`);
   });
 };
