@@ -169,7 +169,7 @@ const createProgress = (
     const totalBar = hasMatchError
       ? styleText(['bold', 'red'], renderBar(overallPercent / 100))
       : renderBar(overallPercent / 100);
-    const speedStr = ss.toHuman(currentSpeed, { timeUnit: 's' });
+    const speedStr = ss.toHuman(currentSpeed, { timeUnit: 's', fixed: 2 });
     const header = truncate(
       `${action} ${completedFiles.toLocaleString()}/${totalFiles.toLocaleString()} files`,
       30,

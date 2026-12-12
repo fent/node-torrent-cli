@@ -29,7 +29,7 @@
   "preferGlobal": true,
   "dependencies": {
     "nt": "^1.0.0",
-    "streamspeed": "^2.0.0",
+    "streamspeed": "^2.1.0",
     "yargs": "^16.0.3"
   },
   "devDependencies": {

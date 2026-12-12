@@ -143,6 +143,7 @@ describe('progress-bar', () => {
     assert.ok(output.includes('Hashing'));
     assert.ok(!output.includes('(idle)'));
     assert.ok(output.includes('100.0%'));
+    assert.ok(output.includes('1.00KB/s'));
     assert.ok(output.includes('\x1b]9;4;3\x07'));
     assert.ok(output.includes('\x1b]9;4;1;25\x07'));
     assert.ok(output.includes('\x1b]9;4;4;25\x07'));
@@ -188,14 +189,14 @@ describe('progress-bar', () => {
       value: 0,
       configurable: true,
     });
-    hasher.emit('progress', 50, 388.62 * 1024 * 1024, 0);
+    hasher.emit('progress', 50, 123.4 * 1024 * 1024, 0);
     progress.render();
     writeStub.restore();
 
     const output = chunks.join('');
     assert.ok(output.includes('Checking'));
     assert.ok(output.includes('...'));
-    assert.ok(output.includes('MB/s'));
+    assert.ok(output.includes('123.40MB/s'));
     assert.ok(output.includes('\x1b]9;4;2;0\x07'));
     assert.ok(output.includes('\x1b]9;4;0\x07'));
   });
