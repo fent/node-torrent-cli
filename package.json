@@ -28,8 +28,8 @@
   },
   "preferGlobal": true,
   "dependencies": {
-    "nt": "^1.0.0",
-    "streamspeed": "^2.1.0",
+    "nt": "^1.0.1",
+    "streamspeed": "^2.1.1",
     "yargs": "^16.0.3"
   },
   "devDependencies": {
